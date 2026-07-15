@@ -232,5 +232,69 @@ function escHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
+/* ── Zoom de texto (Cmd/Ctrl + / − / 0) ─────────────────── */
+var ZOOM_NIVELES = [0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.4, 1.6, 1.8, 2];
+var ZOOM_DEFECTO = 1.25;  // nivel inicial si el usuario no ha ajustado nada
+var zoomIdx = ZOOM_NIVELES.indexOf(ZOOM_DEFECTO);
+
+function aplicarZoom() {
+  document.documentElement.style.zoom = ZOOM_NIVELES[zoomIdx];
+  try { localStorage.setItem('zoomIdx', zoomIdx); } catch (e) {}
+
+  // Recalcular alturas de las secciones expandidas (animación max-height)
+  document.querySelectorAll('.seccion:not(.colapsada) .sec-body').forEach(function(b) {
+    b.style.maxHeight = 'none';
+    b.style.maxHeight = b.scrollHeight + 'px';
+  });
+
+  // Indicador temporal con el % de zoom
+  var ind = document.getElementById('zoom-indicador');
+  if (!ind) {
+    ind = document.createElement('div');
+    ind.id = 'zoom-indicador';
+    ind.style.cssText =
+      'position:fixed;top:16px;right:16px;z-index:9999;padding:6px 14px;' +
+      'background:rgba(0,0,0,.75);color:#fff;border-radius:16px;' +
+      'font-family:sans-serif;font-size:13px;transition:opacity .3s;pointer-events:none';
+    document.body.appendChild(ind);
+  }
+  ind.textContent = Math.round(ZOOM_NIVELES[zoomIdx] * 100) + ' %';
+  ind.style.opacity = '1';
+  clearTimeout(ind._timer);
+  ind._timer = setTimeout(function() { ind.style.opacity = '0'; }, 1200);
+}
+
+function cambiarZoom(delta) {
+  var nuevo = zoomIdx + delta;
+  if (nuevo < 0 || nuevo >= ZOOM_NIVELES.length) return;
+  zoomIdx = nuevo;
+  aplicarZoom();
+}
+
+document.addEventListener('keydown', function(e) {
+  if (!e.metaKey && !e.ctrlKey) return;
+  var k = e.key;
+  if (k === '+' || k === '=') {        // '=' es la misma tecla que '+' sin Shift
+    e.preventDefault(); cambiarZoom(1);
+  } else if (k === '-' || k === '_') {
+    e.preventDefault(); cambiarZoom(-1);
+  } else if (k === '0') {
+    e.preventDefault(); zoomIdx = ZOOM_NIVELES.indexOf(1); aplicarZoom();
+  }
+});
+
+function restaurarZoom() {
+  try {
+    var guardado = parseInt(localStorage.getItem('zoomIdx'), 10);
+    if (!isNaN(guardado) && guardado >= 0 && guardado < ZOOM_NIVELES.length) {
+      zoomIdx = guardado;
+    }
+  } catch (e) {}
+  document.documentElement.style.zoom = ZOOM_NIVELES[zoomIdx];
+}
+
 /* ── Inicio ─────────────────────────────────────────────── */
-document.addEventListener('DOMContentLoaded', cargarNoticias);
+document.addEventListener('DOMContentLoaded', function() {
+  restaurarZoom();
+  cargarNoticias();
+});

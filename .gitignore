@@ -3,8 +3,8 @@ build/
 __pycache__/
 *.pyc
 *.pyo
-*.spec
 *.exe
+.DS_Store
 .env
 venv/
 .venv/

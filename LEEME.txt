@@ -6,7 +6,21 @@ REQUISITO: Python 3.9+ instalado en el sistema.
 Descarga: https://www.python.org/downloads/
 
 ──────────────────────────────────────────
-OPCIÓN A — Ejecutar en modo desarrollo
+EN MAC — Ejecutar la app
+──────────────────────────────────────────
+1. Haz doble clic en "iniciar.command"
+   (la primera vez instala todo solo; si macOS
+   lo bloquea: clic derecho > Abrir)
+2. Se abre una ventana nativa con las noticias
+   (o en el navegador: http://localhost:5010)
+
+Para crear la app instalable (ElCorreo.app):
+1. Doble clic en "build_mac.command"
+2. El .app queda en la carpeta "dist"
+3. Arrástralo a Aplicaciones si quieres
+
+──────────────────────────────────────────
+EN WINDOWS — OPCIÓN A: modo desarrollo
 ──────────────────────────────────────────
 1. Haz doble clic en "iniciar.bat"
 2. Se abrirá el navegador en http://localhost:5000
@@ -29,7 +43,9 @@ scraper.py      → Extracción de noticias por secciones
 templates/      → Frontend HTML
 static/         → CSS y JavaScript
 requirements.txt → Dependencias Python
-build.bat       → Genera el .exe con PyInstaller
-iniciar.bat     → Modo desarrollo (sin compilar)
+build.bat       → Genera el .exe con PyInstaller (Windows)
+iniciar.bat     → Modo desarrollo (Windows)
+iniciar.command → Lanzador para macOS (doble clic)
+build_mac.command → Genera ElCorreo.app (macOS)
 
 ══════════════════════════════════════════

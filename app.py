@@ -137,11 +137,14 @@ def proxy_img():
 
 # ── Arranque ─────────────────────────────────────────────────────────────────
 
+# Puerto: en Render lo define la variable PORT; en local usamos 5010
+# (en macOS el 5000 lo ocupa el Receptor de AirPlay del sistema)
+PORT = int(os.environ.get('PORT', 5010))
+
 def _iniciar_flask():
     """Arranca Flask en un hilo secundario."""
-    port = int(os.environ.get('PORT', 5000))
     host = '0.0.0.0' if os.environ.get('RENDER') else '127.0.0.1'
-    app.run(host=host, port=port, debug=False, use_reloader=False)
+    app.run(host=host, port=PORT, debug=False, use_reloader=False)
 
 
 if __name__ == '__main__':
@@ -157,10 +160,13 @@ if __name__ == '__main__':
         import webview
         webview.create_window(
             title='El Correo',
-            url='http://127.0.0.1:5000',
-            width=1280,
-            height=860,
+            url=f'http://127.0.0.1:{PORT}',
+            width=1600,
+            height=1000,
             resizable=True,
             min_size=(800, 600),
+            zoomable=True,  # permite zoom con pellizco en el trackpad (macOS)
         )
-        webview.start()
+        # private_mode=False: conserva localStorage entre sesiones
+        # (guarda el nivel de zoom elegido por el usuario)
+        webview.start(private_mode=False)
