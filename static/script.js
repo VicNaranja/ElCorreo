@@ -54,7 +54,10 @@ function renderSecciones() {
     jb.textContent = sec.name;
     jb.style.borderBottom = '3px solid ' + sec.color;
     jb.onclick = function() {
-      document.getElementById('sec-' + sec.id).scrollIntoView({ behavior: 'smooth', block: 'start' });
+      // Dejar hueco para la cabecera fija (su altura cambia en móvil y con el zoom)
+      var destino = document.getElementById('sec-' + sec.id);
+      destino.style.scrollMarginTop = (document.getElementById('top').offsetHeight + 12) + 'px';
+      destino.scrollIntoView({ behavior: 'smooth', block: 'start' });
     };
     nav.appendChild(jb);
 
