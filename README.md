@@ -11,7 +11,7 @@
   <img alt="macOS" src="https://img.shields.io/badge/macOS-app_nativa-000000?logo=apple&logoColor=white">
   <img alt="Windows" src="https://img.shields.io/badge/Windows-.exe-0078D6?logo=windows&logoColor=white">
   <img alt="Render" src="https://img.shields.io/badge/Render-deploy-46E3B7?logo=render&logoColor=white">
-  <a href="https://vicnaranja.github.io/elcorreo/"><img alt="GitHub Pages" src="https://img.shields.io/badge/GitHub_Pages-web-222222?logo=github&logoColor=white"></a>
+  <a href="https://vicnaranja.github.io/ElCorreo/"><img alt="GitHub Pages" src="https://img.shields.io/badge/GitHub_Pages-web-222222?logo=github&logoColor=white"></a>
 </p>
 
 <p align="center">
@@ -25,7 +25,7 @@
 Una pequeña app que extrae las noticias de las principales secciones de El Correo y las
 muestra en un **digest visual**: tarjetas con imagen, titular y entradilla, agrupadas por
 sección y con un enlace a la noticia original. Funciona como **app de escritorio**
-(macOS y Windows) o como **web** en [GitHub Pages](https://vicnaranja.github.io/elcorreo/)
+(macOS y Windows) o como **web** en [GitHub Pages](https://vicnaranja.github.io/ElCorreo/)
 (también desplegable en Render).
 
 ## Características
@@ -133,7 +133,7 @@ La web pública es una versión **estática**: no hay servidor que despertar, as
 
 1. En el repo: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 2. En **Actions → Publicar en GitHub Pages → Run workflow** para la primera publicación.
-3. La web queda en **https://vicnaranja.github.io/elcorreo/**.
+3. La web queda en **https://vicnaranja.github.io/ElCorreo/**.
 
 **A tener en cuenta:**
 

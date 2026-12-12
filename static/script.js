@@ -16,7 +16,7 @@ function cargarNoticias() {
   cont.innerHTML = '';
 
   // Ruta relativa: funciona tanto en Flask (/noticias.json) como en
-  // GitHub Pages (/elcorreo/noticias.json). El parámetro evita la caché del navegador.
+  // GitHub Pages (/ElCorreo/noticias.json). El parámetro evita la caché del navegador.
   fetch('noticias.json?t=' + Date.now(), { cache: 'no-store' })
     .then(function(r) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
