@@ -139,7 +139,9 @@ La web pública es una versión **estática**: no hay servidor que despertar, as
 
 - GitHub puede retrasar unos minutos las ejecuciones programadas en horas de mucha carga.
 - En repos públicos, GitHub **desactiva las tareas programadas tras 60 días sin actividad** en el repo.
-  Si pasa, se reactivan desde la pestaña Actions (o con cualquier commit).
+  Para evitarlo, [`.github/workflows/mantener-activo.yml`](.github/workflows/mantener-activo.yml)
+  revisa cada lunes la fecha del último commit y, si tiene más de 25 días, hace un commit mínimo
+  (actualiza `.github/actividad.txt`). Si aun así se pausara, se reactiva desde la pestaña Actions.
 - Para probarla en local: `python generar_web.py` y después `python -m http.server -d _site`.
 
 ## Despliegue en Render
@@ -159,7 +161,7 @@ escuchando en `0.0.0.0:$PORT`.
 app.py              Servidor Flask (API, caché, proxy de imágenes)
 scraper.py          Extracción de noticias por secciones
 generar_web.py      Genera la versión estática para GitHub Pages
-.github/workflows/  Publicación automática en GitHub Pages
+.github/workflows/  Publicación en GitHub Pages y commit mensual de mantenimiento
 templates/          HTML
 static/             CSS y JavaScript
 iniciar.command     Lanzador macOS          build_mac.command   Genera ElCorreo.app
