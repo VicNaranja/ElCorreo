@@ -7,7 +7,7 @@ import re
 
 # Regex para detectar y filtrar anuncios / contenido promocional
 AD_REGEX = re.compile(
-    r'suscri[pbó]|publicidad|nueva app|descarga|oferplan|jantour|'
+    r'suscr[ií][pbó]|publicidad|nueva app|descarga|oferplan|jantour|'
     r'patrocin|anuncio|promo[^t]|regístrate|dating|encuentros|'
     r'accede gratis|hazte socio|boletín|newsletter|oferta|especial publicitario',
     re.IGNORECASE

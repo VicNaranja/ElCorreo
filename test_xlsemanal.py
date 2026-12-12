@@ -41,7 +41,7 @@ for i, h in enumerate(h2s[:5]):
 # Simular exactamente lo que hace scrape_section
 import re
 AD_REGEX = re.compile(
-    r'suscri[pbó]|publicidad|nueva app|descarga|oferplan|jantour|'
+    r'suscr[ií][pbó]|publicidad|nueva app|descarga|oferplan|jantour|'
     r'patrocin|anuncio|promo[^t]|regístrate|dating|encuentros|'
     r'accede gratis|hazte socio|boletín|newsletter|oferta|especial publicitario',
     re.IGNORECASE
