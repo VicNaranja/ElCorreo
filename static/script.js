@@ -315,8 +315,18 @@ function restaurarZoom() {
   document.documentElement.style.zoom = ZOOM_NIVELES[zoomIdx];
 }
 
+/* ── Columnas fijas: ?columnas=1 (admite de 1 a 6) ──────── */
+function aplicarColumnas() {
+  var n = parseInt(new URLSearchParams(location.search).get('columnas'), 10);
+  if (!(n >= 1 && n <= 6)) return;  // sin parámetro o fuera de rango: rejilla automática
+  var html = document.documentElement;
+  html.classList.add('columnas-fijas', 'columnas-' + n);
+  html.style.setProperty('--columnas', n);
+}
+
 /* ── Inicio ─────────────────────────────────────────────── */
 document.addEventListener('DOMContentLoaded', function() {
+  aplicarColumnas();
   restaurarZoom();
   cargarNoticias();
 });

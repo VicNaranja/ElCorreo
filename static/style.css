@@ -333,3 +333,9 @@ footer a:hover { text-decoration: underline; }
 @media (max-width: 420px) {
   .art-grid { grid-template-columns: 1fr; }
 }
+
+/* ── Columnas fijas: ?columnas=N en la URL (de 1 a 6) ─────── */
+/* Va después de los @media para mandar sobre ellos. */
+.columnas-fijas .art-grid { grid-template-columns: repeat(var(--columnas), 1fr); }
+/* A una columna, ancho de lectura cómodo en vez de tarjetas enormes */
+.columnas-1 main { max-width: 760px; }

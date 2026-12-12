@@ -41,6 +41,7 @@ sección y con un enlace a la noticia original. Funciona como **app de escritori
 | ⚡ **Rápido** | Scraping en paralelo de todas las secciones y caché en memoria de 5 minutos |
 | 🖼️ **Imágenes siempre visibles** | Proxy de imágenes integrado que evita bloqueos por *Referer* |
 | 📱 **Responsive** | Se adapta a móvil, tablet y escritorio |
+| 🧱 **Columnas a elegir** | Añade `?columnas=1` a la URL para ver las noticias en una sola columna ([ejemplo](https://vicnaranja.github.io/ElCorreo/?columnas=1)); admite de 1 a 6 |
 
 ## Capturas
 
