@@ -1,6 +1,8 @@
 /* script.js — El Correo News Digest */
 
-var SECCIONES = [];   // datos cargados desde /api/noticias
+var SECCIONES = [];   // datos cargados desde noticias.json
+var PROXY_IMG = false; // true con el servidor Flask (tiene /proxy/img); false en GitHub Pages
+var GENERADO = null;   // fecha en que se extrajeron las noticias (ISO)
 
 /* ── Carga de noticias ──────────────────────────────────── */
 function cargarNoticias() {
@@ -13,11 +15,18 @@ function cargarNoticias() {
   estado.className = 'estado-carga';
   cont.innerHTML = '';
 
-  fetch('/api/noticias')
-    .then(function(r) { return r.json(); })
+  // Ruta relativa: funciona tanto en Flask (/noticias.json) como en
+  // GitHub Pages (/elcorreo/noticias.json). El parámetro evita la caché del navegador.
+  fetch('noticias.json?t=' + Date.now(), { cache: 'no-store' })
+    .then(function(r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    })
     .then(function(data) {
       if (!data.ok) throw new Error(data.error || 'Error desconocido');
       SECCIONES = data.secciones;
+      PROXY_IMG = !!data.proxy_img;
+      GENERADO = data.generado || null;
       renderSecciones();
       actualizarPie();
     })
@@ -118,8 +127,14 @@ function crearCard(art, color) {
   imgWrap.className = 'art-img-wrap';
   if (art.img) {
     var img = document.createElement('img');
-    // Usar el proxy local para evitar problemas de Referer
-    img.src = '/proxy/img?url=' + encodeURIComponent(art.img);
+    if (PROXY_IMG) {
+      // Servidor Flask: usar el proxy local para evitar problemas de Referer
+      img.src = 'proxy/img?url=' + encodeURIComponent(art.img);
+    } else {
+      // Web estática: pedir la imagen al CDN sin enviar Referer
+      img.referrerPolicy = 'no-referrer';
+      img.src = art.img;
+    }
     img.alt = art.t || '';
     img.loading = 'lazy';
     img.onerror = function() {
@@ -221,9 +236,13 @@ function filtrar(q) {
 function actualizarPie() {
   var pie = document.getElementById('pie-fecha');
   if (!pie) return;
-  var now = new Date();
+  var fecha = GENERADO ? new Date(GENERADO) : new Date();
+  if (isNaN(fecha)) fecha = new Date();
   var opts = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' };
-  pie.textContent = 'Actualizado: ' + now.toLocaleDateString('es-ES', opts);
+  var texto = 'Actualizado: ' + fecha.toLocaleDateString('es-ES', opts);
+  var min = Math.round((Date.now() - fecha.getTime()) / 60000);
+  if (min >= 1) texto += ' (hace ' + (min < 60 ? min + ' min' : Math.floor(min / 60) + ' h') + ')';
+  pie.textContent = texto;
 }
 
 /* ── Utilidades ─────────────────────────────────────────── */

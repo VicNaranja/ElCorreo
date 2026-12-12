@@ -7,6 +7,7 @@ import os
 import sys
 import time
 import threading
+from datetime import datetime, timezone
 
 # Forzar UTF-8 en Windows para evitar errores con caracteres especiales
 os.environ['PYTHONIOENCODING'] = 'utf-8'
@@ -90,11 +91,14 @@ def debug_xlsemanal():
 
 
 @app.route('/api/noticias')
+@app.route('/noticias.json')   # misma ruta relativa que usa la versión de GitHub Pages
 def noticias():
     """Devuelve todas las secciones con sus artículos en JSON."""
     try:
         data = get_noticias_cached()
-        return jsonify({'ok': True, 'secciones': data})
+        generado = datetime.fromtimestamp(_cache_timestamp, timezone.utc).isoformat()
+        # proxy_img: el frontend carga las imágenes a través de /proxy/img
+        return jsonify({'ok': True, 'secciones': data, 'generado': generado, 'proxy_img': True})
     except Exception as e:
         return jsonify({'ok': False, 'error': str(e)}), 500
 

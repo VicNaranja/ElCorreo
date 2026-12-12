@@ -11,6 +11,7 @@
   <img alt="macOS" src="https://img.shields.io/badge/macOS-app_nativa-000000?logo=apple&logoColor=white">
   <img alt="Windows" src="https://img.shields.io/badge/Windows-.exe-0078D6?logo=windows&logoColor=white">
   <img alt="Render" src="https://img.shields.io/badge/Render-deploy-46E3B7?logo=render&logoColor=white">
+  <a href="https://vicnaranja.github.io/elcorreo/"><img alt="GitHub Pages" src="https://img.shields.io/badge/GitHub_Pages-web-222222?logo=github&logoColor=white"></a>
 </p>
 
 <p align="center">
@@ -24,7 +25,8 @@
 Una pequeña app que extrae las noticias de las principales secciones de El Correo y las
 muestra en un **digest visual**: tarjetas con imagen, titular y entradilla, agrupadas por
 sección y con un enlace a la noticia original. Funciona como **app de escritorio**
-(macOS y Windows) o como **web** desplegable en Render.
+(macOS y Windows) o como **web** en [GitHub Pages](https://vicnaranja.github.io/elcorreo/)
+(también desplegable en Render).
 
 ## Características
 
@@ -106,6 +108,40 @@ python app.py
 
 Ambas se generan con PyInstaller (`ElCorreo-mac.spec` / `ElCorreo.spec`).
 
+## Versión web en GitHub Pages
+
+La web pública es una versión **estática**: no hay servidor que despertar, así que carga al instante.
+
+```
+┌──────────────────────┐  cada 15 min  ┌───────────────┐
+│ GitHub Actions       │ ────────────▶ │ elcorreo.com  │
+│ generar_web.py       │ ◀──────────── │ (13 secciones)│
+└──────────┬───────────┘               └───────────────┘
+           │ publica index.html + static/ + noticias.json
+           ▼
+┌──────────────────────┐   el navegador solo lee noticias.json;
+│ GitHub Pages         │   las imágenes se piden al CDN sin Referer
+└──────────────────────┘
+```
+
+- El workflow [`.github/workflows/pages.yml`](.github/workflows/pages.yml) se ejecuta cada 15 minutos,
+  al subir cambios a `main` y a mano desde la pestaña **Actions**.
+- [`generar_web.py`](generar_web.py) usa el mismo `scraper.py` que la app y deja la web en `_site/`.
+- Si no consigue ninguna noticia, falla sin publicar y sigue en línea la versión anterior.
+
+**Activarla (una sola vez):**
+
+1. En el repo: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+2. En **Actions → Publicar en GitHub Pages → Run workflow** para la primera publicación.
+3. La web queda en **https://vicnaranja.github.io/elcorreo/**.
+
+**A tener en cuenta:**
+
+- GitHub puede retrasar unos minutos las ejecuciones programadas en horas de mucha carga.
+- En repos públicos, GitHub **desactiva las tareas programadas tras 60 días sin actividad** en el repo.
+  Si pasa, se reactivan desde la pestaña Actions (o con cualquier commit).
+- Para probarla en local: `python generar_web.py` y después `python -m http.server -d _site`.
+
 ## Despliegue en Render
 
 El repo incluye un `Procfile` listo para Render:
@@ -122,6 +158,8 @@ escuchando en `0.0.0.0:$PORT`.
 ```
 app.py              Servidor Flask (API, caché, proxy de imágenes)
 scraper.py          Extracción de noticias por secciones
+generar_web.py      Genera la versión estática para GitHub Pages
+.github/workflows/  Publicación automática en GitHub Pages
 templates/          HTML
 static/             CSS y JavaScript
 iniciar.command     Lanzador macOS          build_mac.command   Genera ElCorreo.app
