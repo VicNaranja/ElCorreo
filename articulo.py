@@ -22,8 +22,7 @@ from scraper import HEADERS
 DOMINIOS = ('elcorreo.com',)
 
 # Zonas del artículo que no son el texto de la noticia
-EXCLUIR = (
-    '.paywall',        # parte para suscriptores
+EXCLUIR = (    
     '.v-cmp-rld',      # «noticias relacionadas»
     '.v-ply',          # reproductor «Escucha el artículo»
     '.v-tpc',          # lista de temas

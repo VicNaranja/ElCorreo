@@ -64,7 +64,8 @@
 
 > **Estado (16-dic-2026):** pasos 1 a 6 hechos. La web está en producción en **https://elcorreo-ten.vercel.app/**
 > (proyecto `el-correo` del equipo VIC, plan Hobby), desplegada automáticamente desde `main`.
-> GitHub Pages y Render retirados. Paso 7 (vista de lectura) hecho; necesita `CLAVE_LECTURA` en Vercel.
+> GitHub Pages y Render retirados. Paso 7 (vista de lectura) hecho. Por decisión de Vic, sin `CLAVE_LECTURA`:
+> la lectura está abierta (`lectura: libre`); para cerrarla basta con definir la variable y redesplegar.
 
 1. **Preparar `app.py` para Vercel**
    - Quitar `print(">>> APP CARGADO - debug route activo <<<")` y la ruta `/debug/xlsemanal`.
