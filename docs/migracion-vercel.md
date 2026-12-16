@@ -64,7 +64,7 @@
 
 > **Estado (16-dic-2026):** pasos 1 a 6 hechos. La web está en producción en **https://elcorreo-ten.vercel.app/**
 > (proyecto `el-correo` del equipo VIC, plan Hobby), desplegada automáticamente desde `main`.
-> GitHub Pages y Render retirados. Queda opcional el paso 7 (vista de lectura).
+> GitHub Pages y Render retirados. Paso 7 (vista de lectura) hecho; necesita `CLAVE_LECTURA` en Vercel.
 
 1. **Preparar `app.py` para Vercel**
    - Quitar `print(">>> APP CARGADO - debug route activo <<<")` y la ruta `/debug/xlsemanal`.
@@ -144,6 +144,22 @@
 - Frontend sin el caso de la web estática (`servidor`).
 - README: insignia y enlaces a Vercel, sección «Versión web en Vercel» en lugar de las de Pages y Render.
 - Pages desactivado en el repo; el servicio de Render lo borra Vic desde su panel.
+
+## Hecho (paso 7: vista de lectura)
+
+- `articulo.py` extrae titular (`h1`), subtítulo (`.v-a-s-t`), firma (`.v-ath__p--1`), fecha (`time[datetime]`) y,
+  en orden, fotos (`figure.v-a-img-c`), párrafos (`p.v-d-p`), destacados (`p.v-a-t`) y ladillos.
+  Descarta `.paywall`, «relacionadas» (`.v-cmp-rld`), el reproductor (`.v-ply`), temas (`.v-tpc`) y `<article>`
+  anidados. Probado con 22 noticias: ni una línea de `.paywall` se cuela.
+- **Pago:** el JSON-LD declara `isAccessibleForFree: false` y `hasPart.cssSelector: ".paywall"`. El texto de pago
+  viene en el HTML (para Google) pero no se usa. En dic-2026, **~19 de cada 22 noticias son de pago**: de ellas
+  solo sale subtítulo, foto y primer párrafo, más el aviso «Noticia para suscriptores».
+- `/api/articulo?url=` (cabecera `X-Clave`): 401 sin clave válida, 400 si no es elcorreo.com (también tras
+  redirecciones), 404 si la noticia no existe. Caché en memoria 30 min (máx. 300) y `private, max-age=300`
+  (el CDN no la guarda porque depende de la clave).
+- `/leer?url=` (`templates/leer.html`, lógica en `static/script.js`): misma pestaña, «← Portada» vuelve atrás
+  conservando la posición. `noticias.json` trae `lectura: 'libre' | 'clave'`; sin clave guardada las tarjetas
+  enlazan a elcorreo.com como antes. En escritorio (sin `CLAVE_LECTURA`) la lectura está abierta.
 
 ## 5. Datos útiles
 

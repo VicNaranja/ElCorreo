@@ -4,6 +4,7 @@ var SECCIONES = [];   // datos cargados desde noticias.json
 var PROXY_IMG = false; // true en la app de escritorio: las imágenes van por /proxy/img
 var PROXY_RESPALDO = false; // hay /proxy/img para reintentar las imágenes que fallen
 var GENERADO = null;   // fecha en que se extrajeron las noticias (ISO)
+var LECTURA = 'no';    // vista de lectura: 'libre', 'clave' (hace falta la clave personal) o 'no'
 var REFRESCAR_SI_MIN = 10;  // si la copia recibida es más antigua, se espera a una descarga nueva
 
 /* ── Carga de noticias ──────────────────────────────────── */
@@ -33,6 +34,7 @@ function aplicarDatos(data) {
   SECCIONES = data.secciones;
   PROXY_IMG = !!data.proxy_img;
   PROXY_RESPALDO = !!data.proxy_respaldo;
+  LECTURA = data.lectura || 'no';
   GENERADO = data.generado || null;
 }
 
@@ -259,11 +261,21 @@ function crearCard(art, color) {
   var body = document.createElement('div');
   body.className = 'art-body';
 
+  // Con la vista de lectura disponible, la noticia se abre en /leer (misma pestaña);
+  // si no, en elcorreo.com en otra pestaña
+  var lectura = art.url && puedeLeer();
+  function enlazar(a) {
+    a.href = lectura ? urlLectura(art.url) : art.url;
+    if (!lectura) { a.target = '_blank'; a.rel = 'noopener'; }
+  }
+
   var titulo = document.createElement('div');
   titulo.className = 'art-title';
   if (art.url) {
-    titulo.innerHTML = '<a href="' + art.url + '" target="_blank" rel="noopener">' +
-      escHtml(art.t) + '</a>';
+    var at = document.createElement('a');
+    at.textContent = art.t || '';
+    enlazar(at);
+    titulo.appendChild(at);
   } else {
     titulo.textContent = art.t || '';
   }
@@ -279,9 +291,7 @@ function crearCard(art, color) {
   if (art.url) {
     var mas = document.createElement('a');
     mas.className = 'art-more';
-    mas.href = art.url;
-    mas.target = '_blank';
-    mas.rel = 'noopener';
+    enlazar(mas);
     mas.textContent = 'Leer más →';
     mas.style.color = color;
     body.appendChild(mas);
@@ -439,9 +449,159 @@ function aplicarColumnas() {
   html.style.setProperty('--columnas', n);
 }
 
+/* ── Clave personal de lectura ──────────────────────────── */
+// Se abre una vez la web con ?clave=XXXX: se guarda en este navegador y se quita de la URL.
+function guardarClaveDeURL() {
+  var params = new URLSearchParams(location.search);
+  var clave = params.get('clave');
+  if (clave === null) return;
+  try { localStorage.setItem('claveLectura', clave); } catch (e) {}
+  params.delete('clave');
+  var q = params.toString();
+  history.replaceState(null, '', location.pathname + (q ? '?' + q : '') + location.hash);
+}
+
+function claveLectura() {
+  try { return localStorage.getItem('claveLectura') || ''; } catch (e) { return ''; }
+}
+
+function puedeLeer() {
+  return LECTURA === 'libre' || (LECTURA === 'clave' && !!claveLectura());
+}
+
+function urlLectura(url) {
+  return 'leer?url=' + encodeURIComponent(url);
+}
+
+/* ── Página de lectura (/leer?url=…) ────────────────────── */
+function volverPortada() {
+  // Si venimos de la portada, volver atrás conserva la posición; si no, ir a ella
+  var mismaWeb = document.referrer && document.referrer.indexOf(location.origin) === 0;
+  if (mismaWeb && history.length > 1) history.back();
+  else location.href = './';
+}
+
+function cargarArticulo() {
+  var url = new URLSearchParams(location.search).get('url') || '';
+  var estado = document.getElementById('estado');
+
+  fetch('api/articulo?url=' + encodeURIComponent(url), { headers: { 'X-Clave': claveLectura() } })
+    .then(function(r) {
+      return r.json().catch(function() { return { ok: false, error: 'HTTP ' + r.status }; })
+        .then(function(d) {
+          if (r.status === 401) {
+            try { localStorage.removeItem('claveLectura'); } catch (e) {}
+          }
+          if (!d.ok) throw new Error(d.error || ('HTTP ' + r.status));
+          return d;
+        });
+    })
+    .then(function(d) {
+      PROXY_IMG = !!d.proxy_img;
+      PROXY_RESPALDO = !!d.proxy_respaldo;
+      pintarArticulo(d);
+      estado.className = 'estado-carga oculto';
+    })
+    .catch(function(err) {
+      estado.innerHTML = '';
+      var p = document.createElement('p');
+      p.className = 'lector-error';
+      p.textContent = '⚠️ No se pudo cargar la noticia: ' + err.message;
+      estado.appendChild(p);
+      if (/^https?:\/\//.test(url)) estado.appendChild(enlaceOriginal(url));
+    });
+}
+
+function enlaceOriginal(url) {
+  var a = document.createElement('a');
+  a.className = 'lector-original';
+  a.href = url;
+  a.target = '_blank';
+  a.rel = 'noopener';
+  a.textContent = 'Leer en elcorreo.com →';
+  return a;
+}
+
+function crearFotoLector(src, alt) {
+  var img = document.createElement('img');
+  var urlProxy = 'proxy/img?url=' + encodeURIComponent(src);
+  var porProxy = PROXY_IMG;
+  if (!porProxy) img.referrerPolicy = 'no-referrer';
+  img.src = porProxy ? urlProxy : src;
+  img.alt = alt || '';
+  img.loading = 'lazy';
+  img.onerror = function() {
+    if (!porProxy && PROXY_RESPALDO) { porProxy = true; img.src = urlProxy; return; }
+    var fig = img.closest('figure');
+    if (fig) fig.remove();
+  };
+  return img;
+}
+
+function pintarArticulo(d) {
+  var art = document.getElementById('articulo');
+  art.innerHTML = '';
+  document.title = (d.titulo || 'Noticia') + ' — El Correo';
+
+  function add(tag, clase, texto) {
+    var el = document.createElement(tag);
+    if (clase) el.className = clase;
+    if (texto) el.textContent = texto;
+    art.appendChild(el);
+    return el;
+  }
+
+  add('h1', 'lector-titulo', d.titulo);
+  if (d.subtitulo) add('p', 'lector-subtitulo', d.subtitulo);
+
+  var meta = [];
+  if (d.autores && d.autores.length) meta.push(d.autores.join(', '));
+  if (d.fecha) {
+    var f = new Date(d.fecha);
+    if (!isNaN(f)) {
+      meta.push(f.toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' }) +
+        ', ' + f.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }));
+    }
+  }
+  if (meta.length) add('p', 'lector-meta', meta.join(' · '));
+
+  (d.bloques || []).forEach(function(b) {
+    if (b.tipo === 'foto') {
+      var fig = add('figure', 'lector-foto');
+      fig.appendChild(crearFotoLector(b.src, b.pie || d.titulo));
+      if (b.pie) {
+        var cap = document.createElement('figcaption');
+        cap.textContent = b.pie;
+        fig.appendChild(cap);
+      }
+    } else if (b.tipo === 'ladillo') {
+      add('h2', 'lector-ladillo', b.texto);
+    } else if (b.tipo === 'destacado') {
+      add('blockquote', 'lector-destacado', b.texto);
+    } else {
+      add('p', 'lector-p', b.texto);
+    }
+  });
+
+  if (d.premium) {
+    var aviso = add('div', 'lector-premium');
+    aviso.innerHTML = '<strong>🔒 Noticia para suscriptores.</strong> ' +
+      'Aquí solo aparece la parte que El Correo muestra sin suscripción.';
+  }
+
+  var pie = add('div', 'lector-pie');
+  pie.appendChild(enlaceOriginal(d.url));
+  art.hidden = false;
+}
+
 /* ── Inicio ─────────────────────────────────────────────── */
 document.addEventListener('DOMContentLoaded', function() {
-  aplicarColumnas();
+  guardarClaveDeURL();
   restaurarZoom();
-  cargarNoticias();
+  if (document.getElementById('lector')) {
+    cargarArticulo();
+  } else {
+    aplicarColumnas();
+    cargarNoticias();
+  }
 });

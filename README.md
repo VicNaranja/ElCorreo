@@ -32,6 +32,7 @@ sección y con un enlace a la noticia original. Funciona como **app de escritori
 |---|---|
 | 🗂️ **13 secciones** | Bizkaia, Política, Mundo, Economía, Deportes, Athletic, Sociedad, Salud, Tecnología, Cultura, Vivir, Gente & Estilo y XL Semanal |
 | 🧭 **Barra de salto** | Navega a cualquier sección con un clic; cada una con su color |
+| 📖 **Vista de lectura** | Al pulsar una noticia se abre dentro de la web con titular, fotos y el texto que El Correo muestra sin suscripción, y un enlace al original al final |
 | 🔍 **Búsqueda instantánea** | Filtra por titular o entradilla mientras escribes y oculta las secciones sin resultados |
 | ↕️ **Secciones plegables** | Pulsa la cabecera de una sección para ocultarla o mostrarla |
 | 🔠 **Zoom de texto** | `⌘ +` / `⌘ −` / `⌘ 0` (o `Ctrl` en Windows); se recuerda entre sesiones |
@@ -129,6 +130,11 @@ No hay tareas programadas: las noticias se descargan cuando alguien abre la web.
 - Las imágenes van directas al CDN de El Correo (sin *Referer*). `/proxy/img` queda de respaldo y solo acepta
   imágenes de los dominios de El Correo.
 - CSS y JS se sirven con `?v=<huella>` y caché de un año; cambian de URL al cambiar su contenido.
+- **Vista de lectura** (`/leer?url=…` + `/api/articulo`, extracción en [`articulo.py`](articulo.py)): solo noticias
+  de elcorreo.com y solo el texto visible sin suscripción; en las de pago se omite la parte marcada como
+  `.paywall` y se avisa. En Vercel exige la clave personal de la variable `CLAVE_LECTURA`: se abre una vez
+  `https://elcorreo-ten.vercel.app/?clave=…`, la web la guarda en el navegador y la quita de la URL.
+  Sin clave guardada, las noticias se abren en elcorreo.com.
 - Python 3.12 (fijado en `.python-version`) y dependencias de `requirements.txt`. No hace falta `vercel.json`.
 
 ## Estructura
@@ -136,6 +142,7 @@ No hay tareas programadas: las noticias se descargan cuando alguien abre la web.
 ```
 app.py              Servidor Flask (API, caché, proxy de imágenes)
 scraper.py          Extracción de noticias por secciones
+articulo.py         Texto de una noticia para la vista de lectura
 templates/          HTML
 static/             CSS y JavaScript
 iniciar.command     Lanzador macOS          build_mac.command   Genera ElCorreo.app

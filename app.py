@@ -4,6 +4,7 @@ app.py — Servidor Flask para El Correo News Digest
 Incluye proxy de imágenes para cargar fotos sin restricciones de Referer.
 """
 import hashlib
+import hmac
 import os
 import sys
 import time
@@ -33,6 +34,7 @@ else:
 # Importar scraper (funciona tanto en desarrollo como empaquetado)
 sys.path.insert(0, BASE_DIR)
 from scraper import get_all_sections
+import articulo
 
 # ── Entorno ──────────────────────────────────────────────────────────────────
 # Vercel define la variable VERCEL=1 en sus funciones.
@@ -86,6 +88,37 @@ def get_noticias_cached(fresco=False):
             print(f"[cache] Sirviendo cache ({int(CACHE_MINUTOS * 60 - edad)}s restantes)")
         return _cache_data, _cache_timestamp, False
 
+# ── Vista de lectura ─────────────────────────────────────────────────────────
+# Si CLAVE_LECTURA está definida (en Vercel: Settings → Environment Variables),
+# /api/articulo solo responde a quien envíe esa clave. Sin ella (app de
+# escritorio) la lectura está abierta.
+CLAVE_LECTURA = os.environ.get('CLAVE_LECTURA', '')
+ARTICULO_MINUTOS = 30
+ARTICULOS_MAX = 300
+_articulos = {}   # url -> (timestamp, datos)
+_articulos_lock = threading.Lock()
+
+
+def get_articulo_cached(url):
+    ahora = time.time()
+    with _articulos_lock:
+        guardado = _articulos.get(url)
+        if guardado and ahora - guardado[0] < ARTICULO_MINUTOS * 60:
+            return guardado[1]
+    datos = articulo.descargar(url)
+    with _articulos_lock:
+        if len(_articulos) >= ARTICULOS_MAX:
+            # quitar los más antiguos
+            for viejo in sorted(_articulos, key=lambda u: _articulos[u][0])[:ARTICULOS_MAX // 4]:
+                _articulos.pop(viejo, None)
+        _articulos[url] = (ahora, datos)
+    return datos
+
+
+def _clave_valida(clave):
+    return not CLAVE_LECTURA or hmac.compare_digest(clave.encode(), CLAVE_LECTURA.encode())
+
+
 # ── Flask app ────────────────────────────────────────────────────────────────
 app = Flask(
     __name__,
@@ -132,14 +165,14 @@ def _versionar_estaticos(html):
     return html
 
 
-_portada_html = None
+_paginas = {}
 
-def _portada():
-    global _portada_html
-    if _portada_html is None:
-        with open(os.path.join(app.template_folder, 'index.html'), encoding='utf-8') as f:
-            _portada_html = _versionar_estaticos(f.read())
-    return _portada_html
+def _pagina(nombre):
+    """HTML de templates/ con los estáticos versionados (se calcula una vez)."""
+    if nombre not in _paginas:
+        with open(os.path.join(app.template_folder, nombre), encoding='utf-8') as f:
+            _paginas[nombre] = _versionar_estaticos(f.read())
+    return _paginas[nombre]
 
 
 @app.after_request
@@ -153,7 +186,7 @@ def _cache_estaticos(resp):
 
 @app.route('/')
 def index():
-    return Response(_portada(), content_type='text/html; charset=utf-8',
+    return Response(_pagina('index.html'), content_type='text/html; charset=utf-8',
                     headers={'Cache-Control': CACHE_PORTADA})
 
 
@@ -200,8 +233,52 @@ def noticias():
         # solo se usa si una imagen falla (proxy_respaldo).
         'proxy_img': not EN_VERCEL,
         'proxy_respaldo': True,
+        # Vista de lectura: 'libre' o 'clave' (hace falta la clave personal)
+        'lectura': 'clave' if CLAVE_LECTURA else 'libre',
     })
     resp.headers['Cache-Control'] = 'no-store' if fresco else CACHE_CDN
+    return resp
+
+
+@app.route('/leer')
+def leer():
+    """Página de lectura; el artículo lo pide el navegador a /api/articulo."""
+    return Response(_pagina('leer.html'), content_type='text/html; charset=utf-8',
+                    headers={'Cache-Control': CACHE_PORTADA})
+
+
+@app.route('/api/articulo')
+def api_articulo():
+    """
+    Titular, fotos y el texto que se ve sin suscripción de una noticia de elcorreo.com.
+    Uso: /api/articulo?url=https://www.elcorreo.com/...  (cabecera X-Clave si hay CLAVE_LECTURA)
+    """
+    def error(msg, codigo):
+        resp = jsonify({'ok': False, 'error': msg})
+        resp.status_code = codigo
+        resp.headers['Cache-Control'] = 'no-store'
+        return resp
+
+    if not _clave_valida(request.headers.get('X-Clave', '')):
+        return error('Clave de lectura no válida', 401)
+    url = request.args.get('url', '').strip()
+    if not articulo.url_permitida(url):
+        return error('Solo se pueden leer noticias de elcorreo.com', 400)
+    try:
+        datos = get_articulo_cached(url)
+    except ValueError as e:
+        return error(str(e), 400)
+    except requests.HTTPError as e:
+        codigo = e.response.status_code if e.response is not None else 0
+        if codigo == 404:
+            return error('La noticia ya no existe en elcorreo.com', 404)
+        return error(f'elcorreo.com respondió con un error ({codigo})', 502)
+    except Exception as e:
+        return error(f'No se pudo descargar la noticia ({e.__class__.__name__})', 502)
+
+    resp = jsonify({'ok': True, 'proxy_img': not EN_VERCEL, 'proxy_respaldo': True, **datos})
+    # private: el CDN no la guarda (la clave va en una cabecera); el navegador, 5 min
+    resp.headers['Cache-Control'] = 'private, max-age=300'
     return resp
 
 

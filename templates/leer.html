@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>El Correo</title>
+  <link rel="icon" href="static/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="static/favicon-32.png">
+  <link rel="apple-touch-icon" href="static/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-title" content="El Correo">
+  <meta name="referrer" content="no-referrer">
+  <link rel="stylesheet" href="static/style.css">
+</head>
+<body class="pagina-lectura">
+
+  <!-- CABECERA -->
+  <header id="top">
+    <div class="header-inner">
+      <a class="header-logo" href="./">
+        <span class="logo-ec">El Correo</span>
+        <span class="logo-sub">Digest diario</span>
+      </a>
+      <div class="header-actions">
+        <button id="btn-volver" onclick="volverPortada()" title="Volver a la portada">← Portada</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ARTÍCULO -->
+  <main id="lector" class="lector">
+    <div id="estado" class="estado-carga">
+      <div class="spinner"></div>
+      <p>Cargando la noticia…</p>
+    </div>
+    <article id="articulo" hidden></article>
+  </main>
+
+  <script src="static/script.js"></script>
+</body>
+</html>
