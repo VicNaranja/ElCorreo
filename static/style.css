@@ -419,8 +419,12 @@ a.header-logo { text-decoration: none; }
   .header-inner { flex-wrap: nowrap; height: auto; padding: 8px 10px; gap: 8px; }
   .logo-ec { font-size: 1.4rem; }
   .logo-sub { display: none; }
-  .header-actions { gap: 6px; flex-shrink: 0; }
-  #busqueda { width: 100px; font-size: .75rem; padding: 5px 10px; }
+  /* En pantallas estrechas el buscador se encoge para que el botón quepa:
+     si la cabecera se sale, la página se desplaza al tocar el buscador */
+  .header-logo { flex-shrink: 0; }
+  .header-actions { gap: 6px; flex-shrink: 1; min-width: 0; }
+  #busqueda { width: 100px; min-width: 0; flex: 0 1 100px; font-size: .75rem; padding: 5px 10px; }
+  #btn-actualizar { flex-shrink: 0; }
   #btn-actualizar { padding: 5px 10px; font-size: .75rem; }
   .art-grid { grid-template-columns: 1fr 1fr; }
   #btn-volver { padding: 5px 12px; font-size: .75rem; }
