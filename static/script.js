@@ -3,14 +3,11 @@
 var SECCIONES = [];   // datos cargados desde noticias.json
 var PROXY_IMG = false; // true en la app de escritorio: las imágenes van por /proxy/img
 var PROXY_RESPALDO = false; // hay /proxy/img para reintentar las imágenes que fallen
-var SERVIDOR = false;  // la respuesta viene de Flask (admite ?fresco=1); false en GitHub Pages
 var GENERADO = null;   // fecha en que se extrajeron las noticias (ISO)
 var REFRESCAR_SI_MIN = 10;  // si la copia recibida es más antigua, se espera a una descarga nueva
 
 /* ── Carga de noticias ──────────────────────────────────── */
 
-// Ruta relativa: funciona en Flask/Vercel (/noticias.json) y en GitHub Pages
-// (/ElCorreo/noticias.json).
 // · Normal: sin parámetros, para que el CDN de Vercel sirva su copia al instante.
 //   cache:'no-cache' hace que el navegador pregunte siempre (no usa su copia sin más).
 // · fresco: ?fresco=1 salta el CDN y el servidor descarga de nuevo elcorreo.com
@@ -36,7 +33,6 @@ function aplicarDatos(data) {
   SECCIONES = data.secciones;
   PROXY_IMG = !!data.proxy_img;
   PROXY_RESPALDO = !!data.proxy_respaldo;
-  SERVIDOR = !!data.servidor;
   GENERADO = data.generado || null;
 }
 
@@ -68,7 +64,7 @@ function cargarNoticias() {
 
   pedirNoticias(false)
     .then(function(data) {
-      if (!data.servidor || minutosDesde(data.generado) <= REFRESCAR_SI_MIN) return data;
+      if (minutosDesde(data.generado) <= REFRESCAR_SI_MIN) return data;
       var txt = document.getElementById('estado-texto');
       if (txt) txt.textContent = 'Descargando las últimas noticias…';
       return pedirNoticias(true).catch(function(err) {
@@ -238,7 +234,7 @@ function crearCard(art, color) {
       // App de escritorio: usar el proxy local para evitar problemas de Referer
       img.src = urlProxy;
     } else {
-      // Web (Vercel / GitHub Pages): pedir la imagen al CDN sin enviar Referer
+      // Web (Vercel): pedir la imagen al CDN sin enviar Referer
       img.referrerPolicy = 'no-referrer';
       img.src = art.img;
     }

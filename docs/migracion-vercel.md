@@ -62,7 +62,9 @@
 
 ## 4. Pasos
 
-> **Estado (16-dic-2026):** pasos 1, 2 y 3 hechos en la rama `vercel` (ver «Hecho» al final). Siguiente: paso 4.
+> **Estado (16-dic-2026):** pasos 1 a 6 hechos. La web está en producción en **https://elcorreo-ten.vercel.app/**
+> (proyecto `el-correo` del equipo VIC, plan Hobby), desplegada automáticamente desde `main`.
+> GitHub Pages y Render retirados. Queda opcional el paso 7 (vista de lectura).
 
 1. **Preparar `app.py` para Vercel**
    - Quitar `print(">>> APP CARGADO - debug route activo <<<")` y la ruta `/debug/xlsemanal`.
@@ -126,6 +128,23 @@
   sirven en `/favicon.ico` y `/apple-touch-icon.png`.
 - No hace falta `vercel.json`: Vercel detecta `app.py` con `app` y Flask en `requirements.txt`.
 
+## Hecho (pasos 4–5)
+
+- Proyecto importado desde GitHub (app de Vercel instalada solo para `ElCorreo`; ojo: pegar la URL del repo
+  en vercel.com/new abre «Cloning from GitHub», que crea una copia; hay que usar *Import*).
+- Comprobado en producción tras fusionar: `/noticias.json` 0,5 s (MISS) y 0,2–0,3 s (HIT) frente a 3–4 s de la
+  versión anterior; `?fresco=1` → `no-store`; `/proxy/img` con un dominio ajeno → 403; iconos servidos.
+
+## Hecho (paso 6)
+
+- Borrados `.github/workflows/pages.yml`, `.github/workflows/mantener-activo.yml`, `generar_web.py` y `Procfile`;
+  fuera `gunicorn` de `requirements.txt` y `_site/` de `.gitignore`.
+- El modo «solo servidor, sin ventana» ya no usa `RENDER`: ahora es `SOLO_SERVIDOR=1` (`iniciar_web.bat`, que
+  además abría el puerto 5000 en vez del 5010). Siempre escucha en `127.0.0.1`.
+- Frontend sin el caso de la web estática (`servidor`).
+- README: insignia y enlaces a Vercel, sección «Versión web en Vercel» en lugar de las de Pages y Render.
+- Pages desactivado en el repo; el servicio de Render lo borra Vic desde su panel.
+
 ## 5. Datos útiles
 
 - elcorreo.com **no bloquea IPs de centros de datos**: desde GitHub Actions se sacaron ~260 noticias de las
@@ -138,5 +157,5 @@
 ## 6. Preguntas pendientes para Vic
 
 - ~~¿Se ven las fotos en el iPhone?~~ Ya no hace falta: directas con respaldo por proxy.
-- **Nombre del proyecto en Vercel** (define la URL `nombre.vercel.app`).
-- ¿Se mantiene GitHub Pages como respaldo hasta que Vercel esté probado? (Recomendado: sí.)
+- ~~Nombre del proyecto en Vercel~~ `el-correo` → https://elcorreo-ten.vercel.app/
+- ~~¿GitHub Pages y Render como respaldo?~~ Retirados (paso 6).

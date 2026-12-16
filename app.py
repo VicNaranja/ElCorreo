@@ -174,7 +174,7 @@ def ping():
 
 
 @app.route('/api/noticias')
-@app.route('/noticias.json')   # misma ruta relativa que usa la versión de GitHub Pages
+@app.route('/noticias.json')   # ruta relativa que usa el frontend
 def noticias():
     """
     Devuelve todas las secciones con sus artículos en JSON.
@@ -195,7 +195,6 @@ def noticias():
         'secciones': data,
         'generado': datetime.fromtimestamp(ts, timezone.utc).isoformat(timespec='seconds'),
         'reciente': reciente,
-        'servidor': True,   # admite ?fresco=1 (la web estática de GitHub Pages no)
         # proxy_img: cargar las imágenes por /proxy/img desde el principio (app de escritorio).
         # En Vercel van directas al CDN de El Correo (no gastan cuota) y el proxy
         # solo se usa si una imagen falla (proxy_respaldo).
@@ -253,20 +252,18 @@ def proxy_img():
 
 # ── Arranque ─────────────────────────────────────────────────────────────────
 
-# Puerto: en Render lo define la variable PORT; en local usamos 5010.
+# Puerto local: 5010 (en macOS el 5000 lo ocupa el Receptor de AirPlay del sistema).
 # En Vercel no se usa: la plataforma importa `app` directamente.
-# (en macOS el 5000 lo ocupa el Receptor de AirPlay del sistema)
 PORT = int(os.environ.get('PORT', 5010))
 
 def _iniciar_flask():
     """Arranca Flask en un hilo secundario."""
-    host = '0.0.0.0' if os.environ.get('RENDER') else '127.0.0.1'
-    app.run(host=host, port=PORT, debug=False, use_reloader=False)
+    app.run(host='127.0.0.1', port=PORT, debug=False, use_reloader=False)
 
 
 if __name__ == '__main__':
-    if os.environ.get('RENDER'):
-        # En Render: arrancar solo Flask (sin ventana)
+    if os.environ.get('SOLO_SERVIDOR'):
+        # Solo el servidor, sin ventana (iniciar_web.bat): se abre en el navegador
         _iniciar_flask()
     else:
         # En local: Flask en hilo + ventana nativa con pywebview

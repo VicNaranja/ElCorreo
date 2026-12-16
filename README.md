@@ -10,8 +10,7 @@
   <img alt="Flask" src="https://img.shields.io/badge/Flask-3.0-000000?logo=flask&logoColor=white">
   <img alt="macOS" src="https://img.shields.io/badge/macOS-app_nativa-000000?logo=apple&logoColor=white">
   <img alt="Windows" src="https://img.shields.io/badge/Windows-.exe-0078D6?logo=windows&logoColor=white">
-  <img alt="Render" src="https://img.shields.io/badge/Render-deploy-46E3B7?logo=render&logoColor=white">
-  <a href="https://vicnaranja.github.io/ElCorreo/"><img alt="GitHub Pages" src="https://img.shields.io/badge/GitHub_Pages-web-222222?logo=github&logoColor=white"></a>
+  <a href="https://elcorreo-ten.vercel.app/"><img alt="Vercel" src="https://img.shields.io/badge/Vercel-web-000000?logo=vercel&logoColor=white"></a>
 </p>
 
 <p align="center">
@@ -25,8 +24,7 @@
 Una pequeña app que extrae las noticias de las principales secciones de El Correo y las
 muestra en un **digest visual**: tarjetas con imagen, titular y entradilla, agrupadas por
 sección y con un enlace a la noticia original. Funciona como **app de escritorio**
-(macOS y Windows) o como **web** en [GitHub Pages](https://vicnaranja.github.io/ElCorreo/)
-(también desplegable en Render).
+(macOS y Windows) o como **web** en [Vercel](https://elcorreo-ten.vercel.app/).
 
 ## Características
 
@@ -39,9 +37,9 @@ sección y con un enlace a la noticia original. Funciona como **app de escritori
 | 🔠 **Zoom de texto** | `⌘ +` / `⌘ −` / `⌘ 0` (o `Ctrl` en Windows); se recuerda entre sesiones |
 | 🚫 **Sin publicidad** | Filtra anuncios, contenido patrocinado y avisos de suscripción |
 | ⚡ **Rápido** | Scraping en paralelo de todas las secciones y caché en memoria de 5 minutos |
-| 🖼️ **Imágenes siempre visibles** | Proxy de imágenes integrado que evita bloqueos por *Referer* |
+| 🖼️ **Imágenes siempre visibles** | En la web se piden directas al CDN de El Correo; si alguna falla (y en la app de escritorio) pasan por un proxy integrado que evita bloqueos por *Referer* |
 | 📱 **Responsive** | Se adapta a móvil, tablet y escritorio |
-| 🧱 **Columnas a elegir** | Añade `?columnas=1` a la URL para ver las noticias en una sola columna ([ejemplo](https://vicnaranja.github.io/ElCorreo/?columnas=1)); admite de 1 a 6 |
+| 🧱 **Columnas a elegir** | Añade `?columnas=1` a la URL para ver las noticias en una sola columna ([ejemplo](https://elcorreo-ten.vercel.app/?columnas=1)); admite de 1 a 6 |
 
 ## Capturas
 
@@ -109,65 +107,40 @@ python app.py
 
 Ambas se generan con PyInstaller (`ElCorreo-mac.spec` / `ElCorreo.spec`).
 
-## Versión web en GitHub Pages
+## Versión web en Vercel
 
-La web pública es una versión **estática**: no hay servidor que despertar, así que carga al instante.
-
-```
-┌──────────────────────┐  cada 15 min  ┌───────────────┐
-│ GitHub Actions       │ ────────────▶ │ elcorreo.com  │
-│ generar_web.py       │ ◀──────────── │ (13 secciones)│
-└──────────┬───────────┘               └───────────────┘
-           │ publica index.html + static/ + noticias.json
-           ▼
-┌──────────────────────┐   el navegador solo lee noticias.json;
-│ GitHub Pages         │   las imágenes se piden al CDN sin Referer
-└──────────────────────┘
-```
-
-- El workflow [`.github/workflows/pages.yml`](.github/workflows/pages.yml) se ejecuta cada 15 minutos,
-  al subir cambios a `main` y a mano desde la pestaña **Actions**.
-- [`generar_web.py`](generar_web.py) usa el mismo `scraper.py` que la app y deja la web en `_site/`.
-- Si no consigue ninguna noticia, falla sin publicar y sigue en línea la versión anterior.
-
-**Activarla (una sola vez):**
-
-1. En el repo: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
-2. En **Actions → Publicar en GitHub Pages → Run workflow** para la primera publicación.
-3. La web queda en **https://vicnaranja.github.io/ElCorreo/**.
-
-**A tener en cuenta:**
-
-- GitHub puede retrasar unos minutos las ejecuciones programadas en horas de mucha carga.
-- En repos públicos, GitHub **desactiva las tareas programadas tras 60 días sin actividad** en el repo.
-  Para evitarlo, [`.github/workflows/mantener-activo.yml`](.github/workflows/mantener-activo.yml)
-  revisa cada lunes la fecha del último commit y, si tiene más de 25 días, hace un commit mínimo
-  (actualiza `.github/actividad.txt`). Si aun así se pausara, se reactiva desde la pestaña Actions.
-- Para probarla en local: `python generar_web.py` y después `python -m http.server -d _site`.
-
-## Despliegue en Render
-
-El repo incluye un `Procfile` listo para Render:
+La web está en **https://elcorreo-ten.vercel.app/** (plan Hobby de Vercel, gratuito). Vercel ejecuta la misma app Flask
+(`app.py`) y la despliega sola en cada `git push` a `main`; cada rama tiene además su URL de vista previa.
+No hay tareas programadas: las noticias se descargan cuando alguien abre la web.
 
 ```
-web: gunicorn app:app --timeout 120 --workers 2
+┌───────────┐  noticias.json  ┌──────────────┐  si la copia tiene  ┌──────────┐            ┌───────────────┐
+│ Navegador │ ──────────────▶ │ CDN Vercel   │ ── más de 5 min ──▶ │ Flask    │ ─────────▶ │ elcorreo.com  │
+│           │ ◀── al momento ─│ última copia │ ◀─ (en 2.º plano) ─ │ (app.py) │ ◀───────── │ (13 secciones)│
+└───────────┘                 └──────────────┘                     └──────────┘            └───────────────┘
 ```
 
-Con la variable de entorno `RENDER` definida la app arranca solo el servidor (sin ventana)
-escuchando en `0.0.0.0:$PORT`.
+- `/noticias.json` lleva `Cache-Control: s-maxage=300, stale-while-revalidate`: el CDN responde al instante
+  con la última copia y la renueva en segundo plano. Si elcorreo.com falla, sigue sirviendo la anterior.
+- Si la copia que llega tiene más de 10 minutos (p. ej. la primera visita del día), la página **no la enseña**:
+  espera a una descarga nueva (`?fresco=1`) para no cambiar delante del lector.
+- **↻ Actualizar** pide `?fresco=1`, que salta el CDN; el servidor no vuelve a descargar si la última descarga
+  tiene menos de un minuto.
+- Las imágenes van directas al CDN de El Correo (sin *Referer*). `/proxy/img` queda de respaldo y solo acepta
+  imágenes de los dominios de El Correo.
+- CSS y JS se sirven con `?v=<huella>` y caché de un año; cambian de URL al cambiar su contenido.
+- Python 3.12 (fijado en `.python-version`) y dependencias de `requirements.txt`. No hace falta `vercel.json`.
 
 ## Estructura
 
 ```
 app.py              Servidor Flask (API, caché, proxy de imágenes)
 scraper.py          Extracción de noticias por secciones
-generar_web.py      Genera la versión estática para GitHub Pages
-.github/workflows/  Publicación en GitHub Pages y commit mensual de mantenimiento
 templates/          HTML
 static/             CSS y JavaScript
 iniciar.command     Lanzador macOS          build_mac.command   Genera ElCorreo.app
 iniciar.bat         Lanzador Windows        build.bat           Genera ElCorreo.exe
-Procfile            Arranque en Render      docs/               Capturas del README
+iniciar_web.bat     Solo servidor (Windows) docs/               Capturas y migración a Vercel
 ```
 
 ---

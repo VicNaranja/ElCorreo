@@ -11,7 +11,7 @@ echo Limpiando cache...
 if exist __pycache__ rmdir /s /q __pycache__
 
 echo Arrancando servidor...
-set RENDER=1
-start "" "http://127.0.0.1:5000"
+set SOLO_SERVIDOR=1
+start "" "http://127.0.0.1:5010"
 python app.py
 pause
