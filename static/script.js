@@ -1,10 +1,57 @@
 /* script.js — El Correo News Digest */
 
 var SECCIONES = [];   // datos cargados desde noticias.json
-var PROXY_IMG = false; // true con el servidor Flask (tiene /proxy/img); false en GitHub Pages
+var PROXY_IMG = false; // true en la app de escritorio: las imágenes van por /proxy/img
+var PROXY_RESPALDO = false; // hay /proxy/img para reintentar las imágenes que fallen
+var SERVIDOR = false;  // la respuesta viene de Flask (admite ?fresco=1); false en GitHub Pages
 var GENERADO = null;   // fecha en que se extrajeron las noticias (ISO)
+var REFRESCAR_SI_MIN = 10;  // si las noticias recibidas son más antiguas, se piden frescas
 
 /* ── Carga de noticias ──────────────────────────────────── */
+
+// Ruta relativa: funciona en Flask/Vercel (/noticias.json) y en GitHub Pages
+// (/ElCorreo/noticias.json).
+// · Normal: sin parámetros, para que el CDN de Vercel sirva su copia al instante.
+//   cache:'no-cache' hace que el navegador pregunte siempre (no usa su copia sin más).
+// · fresco: ?fresco=1 salta el CDN y el servidor descarga de nuevo elcorreo.com
+//   (salvo que la última descarga sea de hace menos de un minuto).
+function pedirNoticias(fresco) {
+  var url = fresco ? 'noticias.json?fresco=1' : 'noticias.json';
+  return fetch(url, { cache: fresco ? 'no-store' : 'no-cache' })
+    .then(function(r) {
+      if (!r.ok) {
+        return r.json().catch(function() { return {}; }).then(function(d) {
+          throw new Error(d.error || ('HTTP ' + r.status));
+        });
+      }
+      return r.json();
+    })
+    .then(function(data) {
+      if (!data.ok) throw new Error(data.error || 'Error desconocido');
+      return data;
+    });
+}
+
+function aplicarDatos(data) {
+  SECCIONES = data.secciones;
+  PROXY_IMG = !!data.proxy_img;
+  PROXY_RESPALDO = !!data.proxy_respaldo;
+  SERVIDOR = !!data.servidor;
+  GENERADO = data.generado || null;
+}
+
+function minutosDesde(iso) {
+  var t = iso ? new Date(iso).getTime() : NaN;
+  return isNaN(t) ? Infinity : (Date.now() - t) / 60000;
+}
+
+function textoHace(min) {
+  min = Math.round(min);
+  if (min < 1) return 'hace menos de 1 min';
+  return 'hace ' + (min < 60 ? min + ' min' : Math.floor(min / 60) + ' h');
+}
+
+// Carga inicial: muestra lo que haya y, si es antiguo, pide una versión fresca
 function cargarNoticias() {
   var btn = document.getElementById('btn-actualizar');
   var estado = document.getElementById('estado');
@@ -13,35 +60,84 @@ function cargarNoticias() {
   btn.disabled = true;
   btn.textContent = '⏳ Cargando…';
   estado.className = 'estado-carga';
+  estado.innerHTML = '<div class="spinner"></div><p>Cargando noticias de El Correo…</p>';
   cont.innerHTML = '';
 
-  // Ruta relativa: funciona tanto en Flask (/noticias.json) como en
-  // GitHub Pages (/ElCorreo/noticias.json). El parámetro evita la caché del navegador.
-  fetch('noticias.json?t=' + Date.now(), { cache: 'no-store' })
-    .then(function(r) {
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      return r.json();
-    })
+  pedirNoticias(false)
     .then(function(data) {
-      if (!data.ok) throw new Error(data.error || 'Error desconocido');
-      SECCIONES = data.secciones;
-      PROXY_IMG = !!data.proxy_img;
-      GENERADO = data.generado || null;
+      aplicarDatos(data);
       renderSecciones();
+      actualizarPie();
+      if (SERVIDOR && minutosDesde(GENERADO) > REFRESCAR_SI_MIN) {
+        return refrescar(false);
+      }
+    })
+    .catch(mostrarError)
+    .finally(function() {
+      btn.disabled = false;
+      btn.textContent = '↻ Actualizar';
+    });
+}
+
+// Pide noticias frescas sin vaciar la página y repinta si son más nuevas.
+// manual=true: pulsado el botón «Actualizar» (avisa si no hay nada nuevo).
+function refrescar(manual) {
+  var btn = document.getElementById('btn-actualizar');
+  var pie = document.getElementById('pie-fecha');
+  btn.disabled = true;
+  btn.textContent = '⏳ Actualizando…';
+  if (pie) pie.textContent = 'Buscando noticias más recientes…';
+
+  return pedirNoticias(true)
+    .then(function(data) {
+      var anterior = GENERADO;
+      if (!anterior || data.generado !== anterior || !SECCIONES.length) {
+        aplicarDatos(data);
+        repintar();
+        if (manual) mostrarAviso('Noticias actualizadas');
+      } else if (manual) {
+        mostrarAviso('Ya tienes las noticias de ' + textoHace(minutosDesde(GENERADO)));
+      }
       actualizarPie();
     })
     .catch(function(err) {
-      estado.innerHTML =
-        '<p style="color:#c00;font-family:sans-serif">⚠️ Error al cargar: ' +
-        err.message + '</p>' +
-        '<button onclick="cargarNoticias()" style="margin-top:12px;padding:8px 20px;' +
-        'background:#c8001e;color:#fff;border:none;border-radius:20px;cursor:pointer;' +
-        'font-size:.85rem">Reintentar</button>';
+      actualizarPie();
+      if (!SECCIONES.length) { mostrarError(err); return; }
+      if (manual) mostrarAviso('⚠️ No se pudo actualizar: ' + err.message, 3000);
     })
     .finally(function() {
       btn.disabled = false;
       btn.textContent = '↻ Actualizar';
     });
+}
+
+// Botón «Actualizar»
+function actualizar() {
+  if (!SECCIONES.length) { cargarNoticias(); return; }
+  refrescar(true);
+}
+
+// Repinta conservando las secciones plegadas y la búsqueda en curso
+function repintar() {
+  var plegadas = {};
+  document.querySelectorAll('.seccion.colapsada').forEach(function(s) { plegadas[s.id] = true; });
+  renderSecciones();
+  document.querySelectorAll('.seccion').forEach(function(s) {
+    if (plegadas[s.id]) toggleSec(s);
+  });
+  var q = document.getElementById('busqueda').value;
+  if (q) filtrar(q);
+}
+
+function mostrarError(err) {
+  var estado = document.getElementById('estado');
+  estado.className = 'estado-carga';
+  estado.innerHTML =
+    '<p style="color:#c00;font-family:sans-serif">⚠️ Error al cargar: ' +
+    escHtml(err.message) + '</p>' +
+    '<button onclick="cargarNoticias()" style="margin-top:12px;padding:8px 20px;' +
+    'background:#c8001e;color:#fff;border:none;border-radius:20px;cursor:pointer;' +
+    'font-size:.85rem">Reintentar</button>';
 }
 
 /* ── Renderizado ────────────────────────────────────────── */
@@ -127,17 +223,25 @@ function crearCard(art, color) {
   imgWrap.className = 'art-img-wrap';
   if (art.img) {
     var img = document.createElement('img');
-    if (PROXY_IMG) {
-      // Servidor Flask: usar el proxy local para evitar problemas de Referer
-      img.src = 'proxy/img?url=' + encodeURIComponent(art.img);
+    var urlProxy = 'proxy/img?url=' + encodeURIComponent(art.img);
+    var porProxy = PROXY_IMG;
+    if (porProxy) {
+      // App de escritorio: usar el proxy local para evitar problemas de Referer
+      img.src = urlProxy;
     } else {
-      // Web estática: pedir la imagen al CDN sin enviar Referer
+      // Web (Vercel / GitHub Pages): pedir la imagen al CDN sin enviar Referer
       img.referrerPolicy = 'no-referrer';
       img.src = art.img;
     }
     img.alt = art.t || '';
     img.loading = 'lazy';
     img.onerror = function() {
+      if (!porProxy && PROXY_RESPALDO) {
+        // Reintentar una vez a través del proxy del servidor
+        porProxy = true;
+        img.src = urlProxy;
+        return;
+      }
       imgWrap.innerHTML = '<div class="art-no-img">📰</div>';
     };
     imgWrap.appendChild(img);
@@ -240,8 +344,8 @@ function actualizarPie() {
   if (isNaN(fecha)) fecha = new Date();
   var opts = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' };
   var texto = 'Actualizado: ' + fecha.toLocaleDateString('es-ES', opts);
-  var min = Math.round((Date.now() - fecha.getTime()) / 60000);
-  if (min >= 1) texto += ' (hace ' + (min < 60 ? min + ' min' : Math.floor(min / 60) + ' h') + ')';
+  var min = minutosDesde(fecha.toISOString());
+  if (min >= 1) texto += ' (' + textoHace(min) + ')';
   pie.textContent = texto;
 }
 
@@ -270,20 +374,26 @@ function aplicarZoom() {
   });
 
   // Indicador temporal con el % de zoom
-  var ind = document.getElementById('zoom-indicador');
+  mostrarAviso(Math.round(ZOOM_NIVELES[zoomIdx] * 100) + ' %');
+}
+
+/* ── Aviso temporal (abajo, centrado) ───────────────────── */
+function mostrarAviso(texto, ms) {
+  var ind = document.getElementById('aviso');
   if (!ind) {
     ind = document.createElement('div');
-    ind.id = 'zoom-indicador';
+    ind.id = 'aviso';
     ind.style.cssText =
-      'position:fixed;top:16px;right:16px;z-index:9999;padding:6px 14px;' +
-      'background:rgba(0,0,0,.75);color:#fff;border-radius:16px;' +
+      'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:9999;' +
+      'padding:8px 16px;text-align:center;' +
+      'background:rgba(0,0,0,.75);color:#fff;border-radius:16px;max-width:80vw;' +
       'font-family:sans-serif;font-size:13px;transition:opacity .3s;pointer-events:none';
     document.body.appendChild(ind);
   }
-  ind.textContent = Math.round(ZOOM_NIVELES[zoomIdx] * 100) + ' %';
+  ind.textContent = texto;
   ind.style.opacity = '1';
   clearTimeout(ind._timer);
-  ind._timer = setTimeout(function() { ind.style.opacity = '0'; }, 1200);
+  ind._timer = setTimeout(function() { ind.style.opacity = '0'; }, ms || 1800);
 }
 
 function cambiarZoom(delta) {

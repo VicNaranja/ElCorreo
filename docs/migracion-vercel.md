@@ -62,6 +62,8 @@
 
 ## 4. Pasos
 
+> **Estado (16-dic-2026):** pasos 1, 2 y 3 hechos en la rama `vercel` (ver «Hecho» al final). Siguiente: paso 4.
+
 1. **Preparar `app.py` para Vercel**
    - Quitar `print(">>> APP CARGADO - debug route activo <<<")` y la ruta `/debug/xlsemanal`.
    - Comprobar que nada de pywebview se importa fuera del bloque `if __name__ == '__main__'` (hoy está bien).
@@ -99,6 +101,27 @@
    - Antes, analizar el HTML de noticias gratuitas y de pago de elcorreo.com para ver dónde está el cuerpo y
      cómo se marca el contenido de pago.
 
+## Hecho (pasos 1–3)
+
+- `app.py`: fuera el `print` de depuración y `/debug/xlsemanal`. `/` sirve `index.html` con `?v=<huella>` en CSS/JS;
+  los estáticos con `?v=` llevan caché de un año (`immutable`) y la portada `s-maxage=86400` (Vercel vacía el CDN
+  en cada despliegue). `/api/noticias` y `/noticias.json` con las cabeceras del diseño; `?fresco=1` → `no-store`,
+  descarga nueva salvo que la última tenga < 60 s (`reciente: true`). Errores → 500 con `no-store`.
+  Si una descarga no trae ninguna noticia se conserva la copia anterior y no se reintenta en 60 s.
+  Cerrojo para que dos peticiones simultáneas no descarguen dos veces (Fluid compute).
+- Imágenes: probado que el CDN de El Correo las sirve **sin Referer** (200). En Vercel (`VERCEL` definida)
+  `proxy_img: False` → van directas; si una falla, el frontend la reintenta una vez por `/proxy/img`
+  (`proxy_respaldo`). Eso resuelve la pregunta de las fotos del iPhone sin tener que elegir.
+  En escritorio `proxy_img: True` como antes.
+- `/proxy/img` cerrado: solo `ppllstatics.com`, `elcorreo.com`, `vocento.com` y subdominios (403 si no),
+  también tras redirecciones; solo `image/*`, máx. 8 MB; caché `s-maxage` de 7 días.
+- `requirements.txt` actualizado (flask 3.1.3, requests 2.32.5, beautifulsoup4 4.13.4, lxml 6.0.2, gunicorn 23)
+  y `.python-version` = 3.12 (la versión por defecto de Vercel). Probado en 3.12 y en el venv de escritorio (3.9).
+- `static/script.js`: sin `?t=`; carga normal con `cache: 'no-cache'`; si `generado` > 10 min y la respuesta
+  viene del servidor (`servidor: true`), pide `?fresco=1` y repinta conservando búsqueda y secciones plegadas.
+  Botón «Actualizar» sin vaciar la página; avisos abajo al centro («Ya tienes las noticias de hace X min»).
+- No hace falta `vercel.json`: Vercel detecta `app.py` con `app` y Flask en `requirements.txt`.
+
 ## 5. Datos útiles
 
 - elcorreo.com **no bloquea IPs de centros de datos**: desde GitHub Actions se sacaron ~260 noticias de las
@@ -110,7 +133,6 @@
 
 ## 6. Preguntas pendientes para Vic
 
-- En la web actual de GitHub Pages, en el iPhone, **¿se ven las fotos** o solo el icono 📰?
-  (Decide si las imágenes van directas o por proxy.)
+- ~~¿Se ven las fotos en el iPhone?~~ Ya no hace falta: directas con respaldo por proxy.
 - **Nombre del proyecto en Vercel** (define la URL `nombre.vercel.app`).
 - ¿Se mantiene GitHub Pages como respaldo hasta que Vercel esté probado? (Recomendado: sí.)

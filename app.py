@@ -3,10 +3,12 @@
 app.py — Servidor Flask para El Correo News Digest
 Incluye proxy de imágenes para cargar fotos sin restricciones de Referer.
 """
+import hashlib
 import os
 import sys
 import time
 import threading
+from urllib.parse import urlparse
 from datetime import datetime, timezone
 
 # Forzar UTF-8 en Windows para evitar errores con caracteres especiales
@@ -18,7 +20,7 @@ for _s in (sys.stdout, sys.stderr):
         except Exception:
             pass
 
-from flask import Flask, render_template, jsonify, request, Response
+from flask import Flask, jsonify, request, Response
 import requests
 
 # ── Rutas compatibles con PyInstaller (--onefile) ───────────────────────────
@@ -32,23 +34,57 @@ else:
 sys.path.insert(0, BASE_DIR)
 from scraper import get_all_sections
 
+# ── Entorno ──────────────────────────────────────────────────────────────────
+# Vercel define la variable VERCEL=1 en sus funciones.
+EN_VERCEL = bool(os.environ.get('VERCEL'))
+
 # ── Caché en memoria ─────────────────────────────────────────────────────────
+# En Vercel, además, el CDN guarda la respuesta (ver CACHE_CDN más abajo).
 CACHE_MINUTOS = 5
+FRESCO_MIN_SEGUNDOS = 60   # «Actualizar» no vuelve a descargar si la última descarga es más reciente
 _cache_data = None
 _cache_timestamp = 0
+_ultimo_intento = 0   # última descarga intentada, aunque fallara
+_cache_lock = threading.Lock()   # con Fluid compute una instancia atiende peticiones a la vez
 
-def get_noticias_cached():
-    global _cache_data, _cache_timestamp
-    ahora = time.time()
-    if _cache_data is None or (ahora - _cache_timestamp) > CACHE_MINUTOS * 60:
-        print("[cache] Actualizando noticias...")
-        _cache_data = get_all_sections()
-        _cache_timestamp = ahora
-        print("[cache] Listo.")
-    else:
-        restante = int(CACHE_MINUTOS * 60 - (ahora - _cache_timestamp))
-        print(f"[cache] Sirviendo cache ({restante}s restantes)")
-    return _cache_data
+
+def _descargar():
+    """Descarga las noticias y actualiza la caché. Si no sale ninguna, conserva la anterior."""
+    global _cache_data, _cache_timestamp, _ultimo_intento
+    _ultimo_intento = time.time()
+    print("[cache] Actualizando noticias...")
+    datos = get_all_sections()
+    total = sum(len(s['arts']) for s in datos)
+    if total == 0:
+        print("[cache] No se ha obtenido ninguna noticia.")
+        if _cache_data is None:
+            raise RuntimeError('No se ha podido obtener ninguna noticia de elcorreo.com')
+        return  # se sigue sirviendo la copia anterior
+    _cache_data = datos
+    _cache_timestamp = time.time()
+    print(f"[cache] Listo ({total} noticias).")
+
+
+def get_noticias_cached(fresco=False):
+    """
+    Devuelve (secciones, timestamp, reciente).
+    fresco=True ignora la caché salvo que la última descarga tenga menos de
+    FRESCO_MIN_SEGUNDOS; en ese caso reciente=True.
+    """
+    with _cache_lock:
+        ahora = time.time()
+        edad = ahora - _cache_timestamp
+        if _cache_data is not None:
+            # Descarga muy reciente (o fallida hace poco): no insistir a elcorreo.com
+            if fresco and edad < FRESCO_MIN_SEGUNDOS:
+                return _cache_data, _cache_timestamp, True
+            if ahora - _ultimo_intento < FRESCO_MIN_SEGUNDOS:
+                return _cache_data, _cache_timestamp, fresco
+        if _cache_data is None or fresco or edad > CACHE_MINUTOS * 60:
+            _descargar()
+        else:
+            print(f"[cache] Sirviendo cache ({int(CACHE_MINUTOS * 60 - edad)}s restantes)")
+        return _cache_data, _cache_timestamp, False
 
 # ── Flask app ────────────────────────────────────────────────────────────────
 app = Flask(
@@ -69,38 +105,105 @@ IMG_HEADERS = {
 }
 
 
+# Cabeceras de caché
+# · CDN de Vercel: sirve al momento la última copia (5 min) y la renueva en segundo
+#   plano; si elcorreo.com falla, sigue sirviendo la anterior hasta 1 día.
+#   El navegador no guarda nada (max-age=0). Fuera de Vercel no molesta.
+CACHE_CDN = 'public, max-age=0, s-maxage=300, stale-while-revalidate=86400, stale-if-error=86400'
+CACHE_PORTADA = 'public, max-age=0, s-maxage=86400, stale-while-revalidate=86400'
+CACHE_ESTATICO = 'public, max-age=31536000, s-maxage=31536000, immutable'  # llevan ?v=<huella>
+CACHE_IMG = 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400'
+
+# Dominios de los que el proxy acepta imágenes (y sus subdominios)
+IMG_DOMINIOS = ('ppllstatics.com', 'elcorreo.com', 'vocento.com')
+IMG_MAX_BYTES = 8 * 1024 * 1024
+
+
+def _versionar_estaticos(html):
+    """
+    Añade ?v=<huella del contenido> a los enlaces de static/ del HTML para que
+    el CSS y el JS se puedan cachear mucho tiempo y se renueven al cambiar.
+    """
+    carpeta = app.static_folder
+    for nombre in sorted(os.listdir(carpeta)):
+        with open(os.path.join(carpeta, nombre), 'rb') as f:
+            huella = hashlib.sha1(f.read()).hexdigest()[:10]
+        html = html.replace(f'"static/{nombre}"', f'"static/{nombre}?v={huella}"')
+    return html
+
+
+_portada_html = None
+
+def _portada():
+    global _portada_html
+    if _portada_html is None:
+        with open(os.path.join(app.template_folder, 'index.html'), encoding='utf-8') as f:
+            _portada_html = _versionar_estaticos(f.read())
+    return _portada_html
+
+
+@app.after_request
+def _cache_estaticos(resp):
+    if request.path.startswith('/static/') and request.args.get('v') and resp.status_code == 200:
+        resp.headers['Cache-Control'] = CACHE_ESTATICO
+    return resp
+
+
 # ── Rutas ────────────────────────────────────────────────────────────────────
 
 @app.route('/')
 def index():
-    return render_template('index.html')
+    return Response(_portada(), content_type='text/html; charset=utf-8',
+                    headers={'Cache-Control': CACHE_PORTADA})
 
-
-print(">>> APP CARGADO - debug route activo <<<")
 
 @app.route('/ping')
 def ping():
     return 'pong'
 
-@app.route('/debug/xlsemanal')
-def debug_xlsemanal():
-    from scraper import scrape_section
-    s = {'id': 'xlsemanal', 'name': 'XL Semanal', 'url': 'https://www.elcorreo.com/xlsemanal/', 'color': '#444444'}
-    arts = scrape_section(s)
-    return jsonify({'total': len(arts), 'arts': arts[:3]})
-
 
 @app.route('/api/noticias')
 @app.route('/noticias.json')   # misma ruta relativa que usa la versión de GitHub Pages
 def noticias():
-    """Devuelve todas las secciones con sus artículos en JSON."""
+    """
+    Devuelve todas las secciones con sus artículos en JSON.
+    ?fresco=1 (botón «Actualizar»): salta el CDN y la caché en memoria, con el
+    límite de FRESCO_MIN_SEGUNDOS entre descargas.
+    """
+    fresco = request.args.get('fresco') == '1'
     try:
-        data = get_noticias_cached()
-        generado = datetime.fromtimestamp(_cache_timestamp, timezone.utc).isoformat()
-        # proxy_img: el frontend carga las imágenes a través de /proxy/img
-        return jsonify({'ok': True, 'secciones': data, 'generado': generado, 'proxy_img': True})
+        data, ts, reciente = get_noticias_cached(fresco=fresco)
     except Exception as e:
-        return jsonify({'ok': False, 'error': str(e)}), 500
+        resp = jsonify({'ok': False, 'error': str(e)})
+        resp.status_code = 500
+        resp.headers['Cache-Control'] = 'no-store'
+        return resp
+
+    resp = jsonify({
+        'ok': True,
+        'secciones': data,
+        'generado': datetime.fromtimestamp(ts, timezone.utc).isoformat(timespec='seconds'),
+        'reciente': reciente,
+        'servidor': True,   # admite ?fresco=1 (la web estática de GitHub Pages no)
+        # proxy_img: cargar las imágenes por /proxy/img desde el principio (app de escritorio).
+        # En Vercel van directas al CDN de El Correo (no gastan cuota) y el proxy
+        # solo se usa si una imagen falla (proxy_respaldo).
+        'proxy_img': not EN_VERCEL,
+        'proxy_respaldo': True,
+    })
+    resp.headers['Cache-Control'] = 'no-store' if fresco else CACHE_CDN
+    return resp
+
+
+def _dominio_permitido(url):
+    try:
+        p = urlparse(url)
+    except ValueError:
+        return False
+    host = (p.hostname or '').lower()
+    return p.scheme in ('http', 'https') and any(
+        host == d or host.endswith('.' + d) for d in IMG_DOMINIOS
+    )
 
 
 @app.route('/proxy/img')
@@ -109,39 +212,38 @@ def proxy_img():
     Proxy de imágenes: carga la imagen server-side añadiendo el Referer
     correcto de elcorreo.com y la sirve al navegador.
     Uso: /proxy/img?url=https://ppllstatics.com/...
+    Solo acepta imágenes de los dominios de IMG_DOMINIOS.
     """
     url = request.args.get('url', '').strip()
-
-    if not url or not url.startswith('http'):
+    if not url:
         return '', 404
-
-    # Seguridad: sólo permitir imágenes de dominios conocidos de elcorreo
-    allowed_domains = (
-        'ppllstatics.com',
-        'elcorreo.com',
-        'vocento.com',
-        'cld.elcorreo.com',
-        'imagenes.elcorreo.com',
-    )
-    if not any(d in url for d in allowed_domains):
-        # Intentar igualmente (otros CDNs pueden aparecer)
-        pass
+    if not _dominio_permitido(url):
+        return '', 403
 
     try:
         r = requests.get(url, headers=IMG_HEADERS, timeout=12, stream=True)
+        # Si hubo redirecciones, el destino final también debe ser un dominio permitido
+        if r.status_code != 200 or not _dominio_permitido(r.url):
+            r.close()
+            return '', 404
         content_type = r.headers.get('Content-Type', 'image/jpeg')
-        return Response(
-            r.content,
-            content_type=content_type,
-            headers={'Cache-Control': 'public, max-age=3600'},
-        )
+        if not content_type.startswith('image/'):
+            r.close()
+            return '', 404
+        contenido = r.raw.read(IMG_MAX_BYTES + 1, decode_content=True)
+        r.close()
+        if len(contenido) > IMG_MAX_BYTES:
+            return '', 404
+        return Response(contenido, content_type=content_type,
+                        headers={'Cache-Control': CACHE_IMG})
     except Exception:
         return '', 404
 
 
 # ── Arranque ─────────────────────────────────────────────────────────────────
 
-# Puerto: en Render lo define la variable PORT; en local usamos 5010
+# Puerto: en Render lo define la variable PORT; en local usamos 5010.
+# En Vercel no se usa: la plataforma importa `app` directamente.
 # (en macOS el 5000 lo ocupa el Receptor de AirPlay del sistema)
 PORT = int(os.environ.get('PORT', 5010))
 
