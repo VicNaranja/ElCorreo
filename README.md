@@ -73,7 +73,7 @@ sección y con un enlace a la noticia original. Funciona como **app de escritori
         └──── /proxy/img?url=… ───────────┘  (añade el Referer correcto a las imágenes)
 ```
 
-- **[scraper.py](scraper.py)** — descarga cada sección, extrae titular, entradilla, imagen, enlace y fecha (la que lleva la URL, en hora de Madrid), y descarta anuncios y contenido patrocinado.
+- **[scraper.py](scraper.py)** — descarga cada sección, extrae titular, entradilla, imagen y enlace, lee la fecha de publicación de la cabecera de cada noticia (en paralelo y con caché, porque la del listado y la de la URL no son fiables) y descarta anuncios y contenido patrocinado.
 - **[app.py](app.py)** — servidor Flask con la API, la caché y el proxy de imágenes. En local abre una ventana nativa con `pywebview`.
 - **[templates/](templates/) + [static/](static/)** — frontend en HTML/CSS/JS sin dependencias.
 

@@ -44,9 +44,20 @@ HEADERS = {
 }
 
 
-# Las URLs de las noticias llevan la fecha de creación en hora de Madrid:
-# .../titular-20261216134715-ntrc.html  →  16/12/2026 13:47:15
+# ── Fecha de publicación ─────────────────────────────────────────────────────
+# Ni el listado ni la URL la dan bien:
+#  · la URL lleva una fecha en hora de Madrid (…-20261216134715-nt.html) que en
+#    un 30 % de las noticias va uno o varios días por delante o por detrás;
+#  · el <time> del listado es la última modificación y falta en las destacadas.
+# La buena está en la cabecera de cada noticia (article:published_time): se lee
+# solo el principio de la página y se guarda en caché, porque no cambia.
 FECHA_URL_REGEX = re.compile(r'-(\d{14})-[a-z0-9]+\.html$')
+PUBLICADA_REGEX = re.compile(rb'article:published_time"\s+content="([^"]+)"|"datePublished":"([^"]+)"')
+ISO_REGEX = re.compile(r'(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.\d+)?(Z|[+-]\d\d:?\d\d)?$')
+PUBLICADA_MAX_BYTES = 200_000   # aparece en los primeros ~35 KB
+FECHAS_HILOS = 16
+FECHAS_CACHE_MAX = 5000
+_fechas_publicacion = {}   # url -> fecha ISO en UTC
 
 
 def _ultimo_domingo(anio, mes):
@@ -65,17 +76,81 @@ def _madrid_a_utc(local):
     return local - timedelta(hours=desfase)
 
 
-def _fecha_noticia(url, art_tag):
-    """Fecha de la noticia en ISO (UTC): la de la URL y, si no la trae, la de <time>."""
-    m = FECHA_URL_REGEX.search(url or '')
-    if m:
-        try:
-            local = datetime.strptime(m.group(1), '%Y%m%d%H%M%S')
-            return _madrid_a_utc(local).strftime('%Y-%m-%dT%H:%M:%SZ')
-        except ValueError:
-            pass
+def _a_utc(texto):
+    """'2026-12-16T00:33:49+01:00' (o con Z, o sin zona = UTC) → datetime en UTC, o None."""
+    m = ISO_REGEX.match((texto or '').strip())
+    if not m:
+        return None
+    d = datetime.strptime(m.group(1), '%Y-%m-%dT%H:%M:%S')
+    zona = m.group(2) or 'Z'
+    if zona != 'Z':
+        signo = 1 if zona[0] == '+' else -1
+        zona = zona[1:].replace(':', '')
+        d -= signo * timedelta(hours=int(zona[:2]), minutes=int(zona[2:]))
+    return d
+
+
+def _iso(d):
+    return d.strftime('%Y-%m-%dT%H:%M:%SZ')
+
+
+def _fecha_aproximada(url, art_tag):
+    """Fecha de respaldo, por si no se puede leer la de publicación: la de <time>
+    (última modificación) o la de la URL, nunca en el futuro."""
     t = art_tag.find('time', attrs={'datetime': True})
-    return t['datetime'].strip() if t else ''
+    d = _a_utc(t['datetime']) if t else None
+    if d is None:
+        m = FECHA_URL_REGEX.search(url or '')
+        if m:
+            try:
+                d = _madrid_a_utc(datetime.strptime(m.group(1), '%Y%m%d%H%M%S'))
+            except ValueError:
+                d = None
+    if d is None:
+        return ''
+    ahora = datetime.utcnow()
+    if d > ahora:             # la URL a veces va días por delante
+        d -= timedelta(days=(d - ahora).days + 1)
+    return _iso(d)
+
+
+def _leer_fecha_publicacion(url):
+    """Fecha de publicación (ISO UTC) de la cabecera de la noticia, o '' si no se encuentra."""
+    try:
+        with requests.get(url, headers=HEADERS, timeout=10, stream=True) as r:
+            r.raise_for_status()
+            leido = b''
+            for trozo in r.iter_content(16384):
+                leido += trozo
+                m = PUBLICADA_REGEX.search(leido)
+                if m:
+                    d = _a_utc((m.group(1) or m.group(2)).decode('ascii', 'ignore'))
+                    return _iso(d) if d else ''
+                if len(leido) > PUBLICADA_MAX_BYTES:
+                    break
+    except Exception as e:
+        print(f"[scraper] Sin fecha de publicación para {url}: {e}")
+    return ''
+
+
+def _completar_fechas(secciones):
+    """Pone en cada noticia su fecha de publicación (caché + lectura en paralelo)."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    urls = {a['url'] for s in secciones for a in s['arts'] if a['url']}
+    pendientes = [u for u in urls if u not in _fechas_publicacion]
+    if pendientes:
+        if len(_fechas_publicacion) + len(pendientes) > FECHAS_CACHE_MAX:
+            _fechas_publicacion.clear()
+        with ThreadPoolExecutor(max_workers=FECHAS_HILOS) as executor:
+            for url, fecha in zip(pendientes, executor.map(_leer_fecha_publicacion, pendientes)):
+                if fecha:
+                    _fechas_publicacion[url] = fecha
+        print(f"[scraper] Fechas leídas: {len(pendientes)} noticias nuevas")
+
+    for s in secciones:
+        for a in s['arts']:
+            a['f'] = _fechas_publicacion.get(a['url']) or a['f']
 
 
 def _normalizar_url(url):
@@ -160,7 +235,7 @@ def scrape_section(section):
             'res': summary,
             'url': url,
             'img': img_url,
-            'f':   _fecha_noticia(url, art),
+            'f':   _fecha_aproximada(url, art),   # se sustituye en _completar_fechas
         })
 
     return articles
@@ -183,7 +258,7 @@ def get_all_sections():
             s, arts = future.result()
             results_map[s['id']] = arts
 
-    return [
+    secciones = [
         {
             'id':    s['id'],
             'name':  s['name'],
@@ -192,6 +267,8 @@ def get_all_sections():
         }
         for s in SECTIONS
     ]
+    _completar_fechas(secciones)
+    return secciones
 
 
 if __name__ == '__main__':
