@@ -1,0 +1,116 @@
+# Migración de ElCorreo a Vercel — documento de traspaso
+
+> Para continuar en Visual Studio con Claude Code: abre el repo en la rama `vercel` y pide
+> «Lee `docs/migracion-vercel.md` y empieza por el paso 1».
+
+## 1. De dónde venimos
+
+- **App original:** Flask (`app.py`) + `scraper.py` + frontend sin dependencias (`templates/index.html`, `static/`).
+  Se usa como app de escritorio (pywebview, `iniciar.command`, `ElCorreo.app` con PyInstaller) y se podía desplegar en Render (`Procfile`).
+- **Problema con Render (gratis):** el servicio se duerme tras 15 min sin visitas (hasta 1 min en despertar) y,
+  además, al despertar descarga las 13 secciones antes de responder.
+- **Solución probada (12-dic-2026), hoy en `main` (`d54e82f`):** versión estática en GitHub Pages
+  (https://vicnaranja.github.io/ElCorreo/, la ruta distingue mayúsculas).
+  - `generar_web.py` ejecuta el scraper y genera `_site/` (`index.html`, `static/` con `?v=<hash>` para saltar
+    la caché de 10 min de Pages, y `noticias.json`). Si no obtiene ninguna noticia, falla y no publica.
+  - `.github/workflows/pages.yml`: cron cada 15 min (minutos 7, 22, 37, 52) + push a `main` + manual.
+  - `.github/workflows/mantener-activo.yml`: cada lunes, commit mínimo si el repo lleva >25 días sin commits
+    (GitHub pausa los cron de repos públicos tras 60 días sin actividad).
+  - Frontend: lee `noticias.json` (ruta relativa); el campo `proxy_img` decide si las imágenes van por
+    `/proxy/img` (Flask) o directas al CDN con `referrerpolicy="no-referrer"` (web estática); el pie muestra
+    `generado` («hace X min»); parámetro `?columnas=N` (1–6) para fijar columnas.
+  - `app.py` sirve `/api/noticias` y también `/noticias.json`, con `generado` y `proxy_img: True`.
+  - Filtro de anuncios corregido para «Suscríbete» (`suscr[ií][pbó]`). Falso positivo conocido: titulares
+    reales con «suscribió».
+
+## 2. Por qué cambiamos a Vercel
+
+- **El cron de GitHub no es fiable para esto:** del 12-dic 19:08 UTC al 16-dic 06:25 UTC solo hubo
+  **5 ejecuciones programadas** de unas 330 esperadas, y la de mantenimiento del lunes no se ejecutó.
+  Desactivar y reactivar el workflow no lo arregló.
+- **El botón «Actualizar» en la web estática no actualiza nada:** solo recarga el último `noticias.json`.
+- **No se quiere añadir más servicios** (se descartó Cloudflare como despertador).
+- **Decisión:** un solo servidor como con Render, pero sin su lentitud → **Vercel (plan Hobby, gratis)**
+  ejecutando la app Flask. Quedan solo GitHub (código) + Vercel (ejecución, despliegue automático en cada push).
+
+### Datos del plan Hobby (comprobados en la documentación de Vercel, dic-2026)
+- Gratis, solo **uso personal no comercial**. No hay pago por uso: si se superan los límites, **pausa el
+  proyecto 30 días** (en sus foros hay quejas de que cuesta reactivarlo).
+- Incluido al mes: **1.000.000 de invocaciones**, **4 h de CPU activa**, **100 GB de transferencia**.
+- Cron en Hobby: **1 vez al día** con ±59 min → no sirve para refrescar cada 15 min (no hace falta: ver diseño).
+- Vercel detecta Flask sin configuración: busca el fichero que exporta la instancia WSGI `app`.
+- El CDN de Vercel cachea respuestas de funciones si llevan `s-maxage`, y admite `stale-while-revalidate`
+  y `stale-if-error` (se consumen en el proxy; el navegador no los ve).
+- Docs: https://vercel.com/docs/plans/hobby · https://vercel.com/docs/frameworks/backend/flask ·
+  https://vercel.com/docs/caching/cache-control-headers
+
+## 3. Diseño objetivo
+
+- **Sin tareas programadas.** Las noticias se renuevan cuando alguien abre la web:
+  - `/api/noticias` (y `/noticias.json`) responden con
+    `Cache-Control: public, max-age=0, s-maxage=300, stale-while-revalidate=86400, stale-if-error=86400`.
+    El CDN sirve al instante la última copia y la renueva en segundo plano.
+  - En el frontend: mostrar al instante lo que devuelva el CDN; si `generado` tiene más de ~10 min, pedir
+    una versión fresca (petición que salte el CDN) y repintar sola en unos segundos.
+- **Botón «Actualizar»:** petición que salte el CDN (p. ej. `noticias.json?fresco=1`) y que la función atienda
+  ignorando su caché en memoria, **con límite** (no volver a descargar elcorreo.com si la última descarga
+  tiene menos de ~60 s) y `Cache-Control: no-store`.
+- **Imágenes sin proxy** si se confirma que se ven directas (ver preguntas pendientes): así no gastan cuota de
+  Vercel. En cualquier caso, **cerrar el proxy abierto** de `/proxy/img`: hoy la lista `allowed_domains` no se
+  aplica (`pass`); debe devolver 403 si el dominio no está en la lista.
+- La app de escritorio debe seguir funcionando igual (`python app.py` abre pywebview en el puerto 5010).
+
+## 4. Pasos
+
+1. **Preparar `app.py` para Vercel**
+   - Quitar `print(">>> APP CARGADO - debug route activo <<<")` y la ruta `/debug/xlsemanal`.
+   - Comprobar que nada de pywebview se importa fuera del bloque `if __name__ == '__main__'` (hoy está bien).
+   - Cabeceras de caché del punto anterior en `/api/noticias` y `/noticias.json`.
+   - Parámetro `fresco=1` con el límite de ~60 s.
+   - `proxy_img`: `False` en Vercel (por ejemplo, según la variable de entorno `VERCEL`, que Vercel define),
+     si se confirma que las fotos cargan directas. Restringir `/proxy/img` a los dominios permitidos.
+   - Estáticos: Flask sirve `/static` desde la función (cada CSS/JS es una invocación). Mirar en la doc de
+     Vercel para Flask cómo servirlos desde el CDN (carpeta `public/` u otra opción) o, al menos, darles
+     caché larga con el `?v=<hash>` que ya genera `generar_web.py` (habría que hacerlo también en Flask).
+2. **Dependencias:** `requirements.txt` fija `lxml==5.2.2`, que no se instala en Python 3.13 (no hay wheel).
+   Ver qué versión de Python usa Vercel y subir `lxml` (y revisar el resto de versiones fijadas) o fijar Python.
+3. **Frontend (`static/script.js`)**
+   - **Importante:** hoy hace `fetch('noticias.json?t=' + Date.now(), { cache: 'no-store' })`. El `?t=` cambia
+     la clave de caché en cada carga y anularía el CDN de Vercel. Quitarlo para la carga normal.
+   - Lógica de «si `generado` > ~10 min, pedir versión fresca y repintar».
+   - Botón «Actualizar» → `?fresco=1`; si la función responde que la descarga es muy reciente, mostrar
+     «Ya tienes las noticias de hace X min».
+4. **Crear el proyecto en Vercel (lo hace Vic):** vercel.com → entrar con GitHub → *Add New… → Project* →
+   importar `VicNaranja/ElCorreo` → comprobar que detecta Flask → *Deploy*. Producción sale de `main`;
+   cada rama/PR tiene su URL de vista previa, así que **esta rama `vercel` se puede probar antes de fusionar**.
+5. **Probar en la URL de vista previa:** tiempos de carga (primera visita y siguientes), cabeceras de
+   `/api/noticias` (`x-vercel-cache: HIT/STALE/MISS`), botón Actualizar, `?columnas=1`, móvil, registros de la
+   función en el panel de Vercel y consumo en *Usage*.
+6. **Retirar GitHub Pages cuando Vercel funcione:** borrar `.github/workflows/pages.yml` y
+   `.github/workflows/mantener-activo.yml` (y `generar_web.py`, `.github/actividad.txt` si existe), desactivar
+   Pages en *Settings → Pages*, y actualizar el README (sección de Vercel, quitar la de Pages, cambiar el
+   enlace de la insignia). Decidir si se mantiene el `Procfile` de Render.
+7. **Después (opcional): vista de lectura de noticias** en el mismo `app.py`, p. ej. `/api/articulo?url=…`:
+   - Solo URLs de `elcorreo.com`; solo el texto visible sin suscripción (no saltarse el muro de pago);
+     aviso «Artículo para suscriptores» + enlace al original; caché en memoria.
+   - Clave personal para que solo la use Vic: se abre una vez `…/?clave=XXXX`, la web la guarda en
+     `localStorage` y la quita de la URL (sin pedir contraseñas). Safari borra `localStorage` de webs no
+     visitadas en 7 días (no aplica si está en la pantalla de inicio).
+   - Antes, analizar el HTML de noticias gratuitas y de pago de elcorreo.com para ver dónde está el cuerpo y
+     cómo se marca el contenido de pago.
+
+## 5. Datos útiles
+
+- elcorreo.com **no bloquea IPs de centros de datos**: desde GitHub Actions se sacaron ~260 noticias de las
+  13 secciones (unos 15 s).
+- Para que la app de escritorio del Mac tenga los cambios: `git pull` y, si se usa `ElCorreo.app`,
+  regenerarla con `build_mac.command`.
+- Pruebas locales sin red a elcorreo.com: en la sesión anterior se simuló el periódico parcheando
+  `scraper.requests.get` con HTML falso (`<article>` con `h2 > a`, `p` e `img[data-src]`).
+
+## 6. Preguntas pendientes para Vic
+
+- En la web actual de GitHub Pages, en el iPhone, **¿se ven las fotos** o solo el icono 📰?
+  (Decide si las imágenes van directas o por proxy.)
+- **Nombre del proyecto en Vercel** (define la URL `nombre.vercel.app`).
+- ¿Se mantiene GitHub Pages como respaldo hasta que Vercel esté probado? (Recomendado: sí.)
