@@ -5,6 +5,7 @@ var PROXY_IMG = false; // true en la app de escritorio: las imágenes van por /p
 var PROXY_RESPALDO = false; // hay /proxy/img para reintentar las imágenes que fallen
 var GENERADO = null;   // fecha en que se extrajeron las noticias (ISO)
 var LECTURA = 'no';    // vista de lectura: 'libre', 'clave' (hace falta la clave personal) o 'no'
+var VISTA = 'portada'; // vista activa: 'portada' o el id de una sección
 var REFRESCAR_SI_MIN = 10;  // si la copia recibida es más antigua, se espera a una descarga nueva
 
 /* ── Carga de noticias ──────────────────────────────────── */
@@ -124,16 +125,9 @@ function actualizar() {
   refrescar(true);
 }
 
-// Repinta conservando las secciones plegadas y la búsqueda en curso
+// Repinta conservando la vista elegida y la búsqueda en curso
 function repintar() {
-  var plegadas = {};
-  document.querySelectorAll('.seccion.colapsada').forEach(function(s) { plegadas[s.id] = true; });
   renderSecciones();
-  document.querySelectorAll('.seccion').forEach(function(s) {
-    if (plegadas[s.id]) toggleSec(s);
-  });
-  var q = document.getElementById('busqueda').value;
-  if (q) filtrar(q);
 }
 
 function mostrarError(err) {
@@ -148,6 +142,60 @@ function mostrarError(err) {
 }
 
 /* ── Renderizado ────────────────────────────────────────── */
+// Hora de una noticia en milisegundos; las que no tienen fecha van al final
+function tiempoNoticia(art) {
+  var t = art.f ? Date.parse(art.f) : NaN;
+  return isNaN(t) ? -Infinity : t;
+}
+
+// Portada: todas las noticias sin repetir, de la más reciente a la más antigua.
+// Una noticia que está en varias secciones sale una vez, con todas sus secciones.
+function construirPortada() {
+  var porClave = {};
+  var lista = [];
+  SECCIONES.forEach(function(sec) {
+    (sec.arts || []).forEach(function(art) {
+      var clave = art.url || art.t;
+      var ya = porClave[clave];
+      if (ya) {
+        if (ya.secs.indexOf(sec) < 0) ya.secs.push(sec);
+        return;
+      }
+      var item = { art: art, secs: [sec] };
+      porClave[clave] = item;
+      lista.push(item);
+    });
+  });
+  return ordenarPorFecha(lista);
+}
+
+// De la más reciente a la más antigua. sort es estable: las de la misma hora
+// (o sin fecha) conservan el orden de El Correo
+function ordenarPorFecha(items) {
+  return items.sort(function(a, b) {
+    var ta = tiempoNoticia(a.art), tb = tiempoNoticia(b.art);
+    return ta === tb ? 0 : (tb > ta ? 1 : -1);
+  });
+}
+
+// Vistas de la barra: Portada y una por sección, todas por fecha
+function construirVistas() {
+  var vistas = [{ id: 'portada', name: 'Portada', color: 'var(--accent)',
+                  items: construirPortada(), portada: true }];
+  SECCIONES.forEach(function(sec) {
+    if (!sec.arts || sec.arts.length === 0) return;
+    vistas.push({
+      id: sec.id, name: sec.name, color: sec.color,
+      items: ordenarPorFecha(sec.arts.map(function(art) { return { art: art, secs: [sec] }; }))
+    });
+  });
+  return vistas;
+}
+
+function vistaDeURL() {
+  return decodeURIComponent(location.hash.replace(/^#/, '')) || 'portada';
+}
+
 function renderSecciones() {
   var estado = document.getElementById('estado');
   var cont = document.getElementById('secciones');
@@ -157,55 +205,40 @@ function renderSecciones() {
   cont.innerHTML = '';
   nav.innerHTML = '';
 
-  SECCIONES.forEach(function(sec) {
-    if (!sec.arts || sec.arts.length === 0) return;
+  var vistas = construirVistas();
+  if (!vistas.some(function(v) { return v.id === VISTA; })) VISTA = 'portada';
 
-    // Botón de salto
+  vistas.forEach(function(v) {
+    // Botón de la barra: muestra solo esta vista
     var jb = document.createElement('button');
     jb.className = 'jump-btn';
-    jb.textContent = sec.name;
-    jb.style.borderBottom = '3px solid ' + sec.color;
+    jb.dataset.vista = v.id;
+    jb.textContent = v.name;
+    jb.style.borderBottom = '3px solid ' + v.color;
     jb.onclick = function() {
-      // Dejar hueco para la cabecera fija (su altura cambia en móvil y con el zoom)
-      var destino = document.getElementById('sec-' + sec.id);
-      destino.style.scrollMarginTop = (document.getElementById('top').offsetHeight + 12) + 'px';
-      destino.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      mostrarVista(v.id);
+      window.scrollTo(0, 0);
     };
     nav.appendChild(jb);
 
-    // Sección
     var secDiv = document.createElement('div');
     secDiv.className = 'seccion';
-    secDiv.id = 'sec-' + sec.id;
+    secDiv.id = 'sec-' + v.id;
 
-    // Cabecera de sección
     var cab = document.createElement('div');
     cab.className = 'sec-cabecera';
-    cab.style.background = sec.color;
+    cab.style.background = v.color;
     cab.innerHTML =
-      '<span class="sec-titulo">' + sec.name + '</span>' +
-      '<span style="display:flex;align-items:center;gap:10px">' +
-        '<span class="sec-contador">' + sec.arts.length + ' noticias</span>' +
-        '<span class="sec-toggle">▾</span>' +
-      '</span>';
-    cab.onclick = function() { toggleSec(secDiv); };
+      '<span class="sec-titulo">' + escHtml(v.name) + '</span>' +
+      '<span class="sec-contador">' + v.items.length + ' noticias</span>';
     secDiv.appendChild(cab);
 
-    // Grid de artículos
-    var body = document.createElement('div');
-    body.className = 'sec-body';
     var grid = document.createElement('div');
     grid.className = 'art-grid';
-    body.appendChild(grid);
-    secDiv.appendChild(body);
+    secDiv.appendChild(grid);
 
-    sec.arts.forEach(function(art) {
-      grid.appendChild(crearCard(art, sec.color));
-    });
-
-    // Fijar max-height para animación
-    requestAnimationFrame(function() {
-      body.style.maxHeight = body.scrollHeight + 'px';
+    v.items.forEach(function(item) {
+      grid.appendChild(crearCard(item.art, item.secs, v.portada));
     });
 
     cont.appendChild(secDiv);
@@ -217,9 +250,40 @@ function renderSecciones() {
   noRes.id = 'no-resultados';
   noRes.innerHTML = '<p>No se encontraron noticias para tu búsqueda.</p>';
   cont.appendChild(noRes);
+
+  mostrarVista(VISTA);
 }
 
-function crearCard(art, color) {
+// Enseña solo la vista indicada, marca su botón y la guarda en la URL (#mundo)
+// para que se conserve al volver de una noticia
+function mostrarVista(id) {
+  VISTA = id;
+  document.querySelectorAll('.seccion').forEach(function(s) {
+    s.hidden = s.id !== 'sec-' + id;
+  });
+  document.querySelectorAll('.jump-btn').forEach(function(b) {
+    var activo = b.dataset.vista === id;
+    b.classList.toggle('activo', activo);
+    if (activo && b.scrollIntoView) b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  });
+  var hash = id === 'portada' ? '' : '#' + encodeURIComponent(id);
+  if (location.hash !== hash) {
+    history.replaceState(null, '', location.pathname + location.search + hash);
+  }
+  filtrar(document.getElementById('busqueda').value);
+}
+
+// «hace 25 min», «hace 3 h» o, si es de otro día, «15 dic, 13:47»
+function textoFecha(iso) {
+  var min = minutosDesde(iso);
+  if (min < 24 * 60) return textoHace(Math.max(min, 0));
+  var f = new Date(iso);
+  return f.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }) + ', ' +
+         f.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+}
+
+function crearCard(art, secs, conSeccion) {
+  var color = secs[0].color;
   var card = document.createElement('div');
   card.className = 'art-card';
   card.dataset.titulo = (art.t || '').toLowerCase();
@@ -269,6 +333,30 @@ function crearCard(art, color) {
     if (!lectura) { a.target = '_blank'; a.rel = 'noopener'; }
   }
 
+  // Secciones (solo en la Portada) y hora de publicación
+  if (conSeccion || art.f) {
+    var meta = document.createElement('div');
+    meta.className = 'art-meta';
+    if (conSeccion) {
+      secs.forEach(function(s) {
+        var et = document.createElement('span');
+        et.className = 'art-sec';
+        et.textContent = s.name;
+        et.style.color = s.color;
+        meta.appendChild(et);
+      });
+    }
+    if (art.f) {
+      var hora = document.createElement('time');
+      hora.className = 'art-hora';
+      hora.dateTime = art.f;
+      hora.textContent = textoFecha(art.f);
+      hora.title = new Date(art.f).toLocaleString('es-ES');
+      meta.appendChild(hora);
+    }
+    body.appendChild(meta);
+  }
+
   var titulo = document.createElement('div');
   titulo.className = 'art-title';
   if (art.url) {
@@ -301,53 +389,23 @@ function crearCard(art, color) {
   return card;
 }
 
-/* ── Colapsar/expandir sección ──────────────────────────── */
-function toggleSec(secDiv) {
-  var body = secDiv.querySelector('.sec-body');
-  var colapsada = secDiv.classList.contains('colapsada');
-  if (colapsada) {
-    secDiv.classList.remove('colapsada');
-    body.style.maxHeight = body.scrollHeight + 'px';
-  } else {
-    secDiv.classList.add('colapsada');
-    body.style.maxHeight = '0';
-  }
-}
-
 /* ── Búsqueda / filtro ──────────────────────────────────── */
+// Busca dentro de la vista activa (en la Portada, en todas las noticias)
 function filtrar(q) {
   var termino = q.toLowerCase().trim();
-  var hayResultados = false;
 
-  document.querySelectorAll('.seccion').forEach(function(secDiv) {
-    var visibles = 0;
-    secDiv.querySelectorAll('.art-card').forEach(function(card) {
-      var match = !termino ||
-        card.dataset.titulo.includes(termino) ||
-        card.dataset.resumen.includes(termino);
-      card.classList.toggle('oculta', !match);
-      if (match) visibles++;
-    });
-
-    if (termino) {
-      // Expandir secciones con resultados, ocultar las vacías
-      if (visibles > 0) {
-        secDiv.style.display = '';
-        secDiv.classList.remove('colapsada');
-        var body = secDiv.querySelector('.sec-body');
-        body.style.maxHeight = body.scrollHeight + 'px';
-        hayResultados = true;
-      } else {
-        secDiv.style.display = 'none';
-      }
-    } else {
-      secDiv.style.display = '';
-    }
+  document.querySelectorAll('.art-card').forEach(function(card) {
+    var match = !termino ||
+      card.dataset.titulo.includes(termino) ||
+      card.dataset.resumen.includes(termino);
+    card.classList.toggle('oculta', !match);
   });
 
+  var activa = document.getElementById('sec-' + VISTA);
+  var visibles = activa ? activa.querySelectorAll('.art-card:not(.oculta)').length : 0;
   var noRes = document.getElementById('no-resultados');
   if (noRes) {
-    noRes.style.display = (termino && !hayResultados) ? 'block' : 'none';
+    noRes.style.display = (termino && !visibles) ? 'block' : 'none';
   }
 }
 
@@ -381,12 +439,6 @@ var zoomIdx = ZOOM_NIVELES.indexOf(ZOOM_DEFECTO);
 function aplicarZoom() {
   document.documentElement.style.zoom = ZOOM_NIVELES[zoomIdx];
   try { localStorage.setItem('zoomIdx', zoomIdx); } catch (e) {}
-
-  // Recalcular alturas de las secciones expandidas (animación max-height)
-  document.querySelectorAll('.seccion:not(.colapsada) .sec-body').forEach(function(b) {
-    b.style.maxHeight = 'none';
-    b.style.maxHeight = b.scrollHeight + 'px';
-  });
 
   // Indicador temporal con el % de zoom
   mostrarAviso(Math.round(ZOOM_NIVELES[zoomIdx] * 100) + ' %');
@@ -604,6 +656,7 @@ document.addEventListener('DOMContentLoaded', function() {
     cargarArticulo();
   } else {
     aplicarColumnas();
+    VISTA = vistaDeURL();
     cargarNoticias();
   }
 });

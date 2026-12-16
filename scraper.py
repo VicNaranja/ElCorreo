@@ -4,6 +4,7 @@ scraper.py — Extrae noticias de elcorreo.com por secciones
 import requests
 from bs4 import BeautifulSoup
 import re
+from datetime import datetime, timedelta
 
 # Regex para detectar y filtrar anuncios / contenido promocional
 AD_REGEX = re.compile(
@@ -41,6 +42,40 @@ HEADERS = {
     'Referer': 'https://www.google.com/',
     'DNT': '1',
 }
+
+
+# Las URLs de las noticias llevan la fecha de creación en hora de Madrid:
+# .../titular-20261216134715-ntrc.html  →  16/12/2026 13:47:15
+FECHA_URL_REGEX = re.compile(r'-(\d{14})-[a-z0-9]+\.html$')
+
+
+def _ultimo_domingo(anio, mes):
+    """Último domingo del mes (mes de 31 días: marzo u octubre)."""
+    d = datetime(anio, mes, 31)
+    return d - timedelta(days=(d.weekday() + 1) % 7)
+
+
+def _madrid_a_utc(local):
+    """Hora de Madrid → UTC. Horario de verano europeo: del último domingo de
+    marzo al último de octubre, cambiando a la 01:00 UTC."""
+    anio = local.year
+    inicio_verano = _ultimo_domingo(anio, 3).replace(hour=2)   # 01:00 UTC = 02:00 hora local
+    fin_verano = _ultimo_domingo(anio, 10).replace(hour=3)     # 01:00 UTC = 03:00 hora local
+    desfase = 2 if inicio_verano <= local < fin_verano else 1
+    return local - timedelta(hours=desfase)
+
+
+def _fecha_noticia(url, art_tag):
+    """Fecha de la noticia en ISO (UTC): la de la URL y, si no la trae, la de <time>."""
+    m = FECHA_URL_REGEX.search(url or '')
+    if m:
+        try:
+            local = datetime.strptime(m.group(1), '%Y%m%d%H%M%S')
+            return _madrid_a_utc(local).strftime('%Y-%m-%dT%H:%M:%SZ')
+        except ValueError:
+            pass
+    t = art_tag.find('time', attrs={'datetime': True})
+    return t['datetime'].strip() if t else ''
 
 
 def _normalizar_url(url):
@@ -104,6 +139,8 @@ def scrape_section(section):
             url = url.split('?')[0]
         if url in seen_urls and url:
             continue
+        if '/content-local/' in url:   # contenido patrocinado
+            continue
 
         p_tag = art.find('p')
         summary = p_tag.get_text(strip=True) if p_tag else ''
@@ -123,6 +160,7 @@ def scrape_section(section):
             'res': summary,
             'url': url,
             'img': img_url,
+            'f':   _fecha_noticia(url, art),
         })
 
     return articles

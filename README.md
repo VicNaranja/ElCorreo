@@ -31,10 +31,10 @@ sección y con un enlace a la noticia original. Funciona como **app de escritori
 | | |
 |---|---|
 | 🗂️ **13 secciones** | Bizkaia, Política, Mundo, Economía, Deportes, Athletic, Sociedad, Salud, Tecnología, Cultura, Vivir, Gente & Estilo y XL Semanal |
-| 🧭 **Barra de salto** | Navega a cualquier sección con un clic; cada una con su color |
+| 🆕 **Portada** | Todas las noticias juntas, sin repetidas, de la más reciente a la más antigua, con su sección y la hora de publicación |
+| 🧭 **Filtro por sección** | Los botones de arriba muestran solo las noticias de una sección (también ordenadas por fecha); la elegida se guarda en la URL (`#mundo`) |
 | 📖 **Vista de lectura** | Al pulsar una noticia se abre dentro de la web con titular, fotos y el texto que El Correo muestra sin suscripción, y un enlace al original al final |
-| 🔍 **Búsqueda instantánea** | Filtra por titular o entradilla mientras escribes y oculta las secciones sin resultados |
-| ↕️ **Secciones plegables** | Pulsa la cabecera de una sección para ocultarla o mostrarla |
+| 🔍 **Búsqueda instantánea** | Filtra por titular o entradilla mientras escribes, dentro de la vista elegida (en la Portada, en todas) |
 | 🔠 **Zoom de texto** | `⌘ +` / `⌘ −` / `⌘ 0` (o `Ctrl` en Windows); se recuerda entre sesiones |
 | 🚫 **Sin publicidad** | Filtra anuncios, contenido patrocinado y avisos de suscripción |
 | ⚡ **Rápido** | Scraping en paralelo de todas las secciones y caché en memoria de 5 minutos |
@@ -73,7 +73,7 @@ sección y con un enlace a la noticia original. Funciona como **app de escritori
         └──── /proxy/img?url=… ───────────┘  (añade el Referer correcto a las imágenes)
 ```
 
-- **[scraper.py](scraper.py)** — descarga cada sección, extrae titular, entradilla, imagen y enlace, y descarta anuncios.
+- **[scraper.py](scraper.py)** — descarga cada sección, extrae titular, entradilla, imagen, enlace y fecha (la que lleva la URL, en hora de Madrid), y descarta anuncios y contenido patrocinado.
 - **[app.py](app.py)** — servidor Flask con la API, la caché y el proxy de imágenes. En local abre una ventana nativa con `pywebview`.
 - **[templates/](templates/) + [static/](static/)** — frontend en HTML/CSS/JS sin dependencias.
 
