@@ -8,6 +8,17 @@ var LECTURA = 'no';    // vista de lectura: 'libre', 'clave' (hace falta la clav
 var VISTA = 'portada'; // vista activa: 'portada' o el id de una sección
 var REFRESCAR_SI_MIN = 10;  // si la copia recibida es más antigua, se espera a una descarga nueva
 
+/* ── iPhone/iPad: sin zoom automático al tocar el buscador ─ */
+// Safari amplía la página al enfocar un campo con letra de menos de 16 px y la
+// desplaza. Con maximum-scale=1 deja de hacerlo; el zoom con dos dedos sigue
+// funcionando en iOS. En Android no se pone porque allí sí lo bloquearía.
+(function() {
+  var iOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+            (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);  // iPad con iPadOS
+  var vp = document.querySelector('meta[name=viewport]');
+  if (iOS && vp && !/maximum-scale/.test(vp.content)) vp.content += ', maximum-scale=1';
+})();
+
 /* ── Carga de noticias ──────────────────────────────────── */
 
 // · Normal: sin parámetros, para que el CDN de Vercel sirva su copia al instante.
