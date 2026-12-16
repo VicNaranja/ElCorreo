@@ -157,6 +157,17 @@ def index():
                     headers={'Cache-Control': CACHE_PORTADA})
 
 
+# Algunos navegadores piden los iconos en la raíz aunque el HTML diga otra ruta
+@app.route('/favicon.ico')
+@app.route('/apple-touch-icon.png')
+@app.route('/apple-touch-icon-precomposed.png')
+def iconos_raiz():
+    nombre = 'favicon.ico' if request.path == '/favicon.ico' else 'apple-touch-icon.png'
+    resp = app.send_static_file(nombre)
+    resp.headers['Cache-Control'] = CACHE_PORTADA
+    return resp
+
+
 @app.route('/ping')
 def ping():
     return 'pong'

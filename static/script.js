@@ -5,7 +5,7 @@ var PROXY_IMG = false; // true en la app de escritorio: las imágenes van por /p
 var PROXY_RESPALDO = false; // hay /proxy/img para reintentar las imágenes que fallen
 var SERVIDOR = false;  // la respuesta viene de Flask (admite ?fresco=1); false en GitHub Pages
 var GENERADO = null;   // fecha en que se extrajeron las noticias (ISO)
-var REFRESCAR_SI_MIN = 10;  // si las noticias recibidas son más antiguas, se piden frescas
+var REFRESCAR_SI_MIN = 10;  // si la copia recibida es más antigua, se espera a una descarga nueva
 
 /* ── Carga de noticias ──────────────────────────────────── */
 
@@ -51,7 +51,10 @@ function textoHace(min) {
   return 'hace ' + (min < 60 ? min + ' min' : Math.floor(min / 60) + ' h');
 }
 
-// Carga inicial: muestra lo que haya y, si es antiguo, pide una versión fresca
+// Carga inicial. Si la copia que da el CDN es reciente, se muestra al momento.
+// Si es antigua (más de REFRESCAR_SI_MIN), no se enseña: se espera a una descarga
+// nueva para que la página no cambie delante del usuario. Si esa descarga falla,
+// se muestra la copia antigua.
 function cargarNoticias() {
   var btn = document.getElementById('btn-actualizar');
   var estado = document.getElementById('estado');
@@ -60,17 +63,23 @@ function cargarNoticias() {
   btn.disabled = true;
   btn.textContent = '⏳ Cargando…';
   estado.className = 'estado-carga';
-  estado.innerHTML = '<div class="spinner"></div><p>Cargando noticias de El Correo…</p>';
+  estado.innerHTML = '<div class="spinner"></div><p id="estado-texto">Cargando noticias de El Correo…</p>';
   cont.innerHTML = '';
 
   pedirNoticias(false)
     .then(function(data) {
+      if (!data.servidor || minutosDesde(data.generado) <= REFRESCAR_SI_MIN) return data;
+      var txt = document.getElementById('estado-texto');
+      if (txt) txt.textContent = 'Descargando las últimas noticias…';
+      return pedirNoticias(true).catch(function(err) {
+        mostrarAviso('⚠️ No se pudieron descargar las últimas noticias: ' + err.message, 3500);
+        return data;  // mejor la copia antigua que nada
+      });
+    })
+    .then(function(data) {
       aplicarDatos(data);
       renderSecciones();
       actualizarPie();
-      if (SERVIDOR && minutosDesde(GENERADO) > REFRESCAR_SI_MIN) {
-        return refrescar(false);
-      }
     })
     .catch(mostrarError)
     .finally(function() {
@@ -79,8 +88,8 @@ function cargarNoticias() {
     });
 }
 
-// Pide noticias frescas sin vaciar la página y repinta si son más nuevas.
-// manual=true: pulsado el botón «Actualizar» (avisa si no hay nada nuevo).
+// Botón «Actualizar»: pide noticias frescas sin vaciar la página y repinta si son más nuevas.
+// manual=true: avisa también si no hay nada nuevo.
 function refrescar(manual) {
   var btn = document.getElementById('btn-actualizar');
   var pie = document.getElementById('pie-fecha');

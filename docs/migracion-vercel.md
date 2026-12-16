@@ -118,8 +118,12 @@
 - `requirements.txt` actualizado (flask 3.1.3, requests 2.32.5, beautifulsoup4 4.13.4, lxml 6.0.2, gunicorn 23)
   y `.python-version` = 3.12 (la versión por defecto de Vercel). Probado en 3.12 y en el venv de escritorio (3.9).
 - `static/script.js`: sin `?t=`; carga normal con `cache: 'no-cache'`; si `generado` > 10 min y la respuesta
-  viene del servidor (`servidor: true`), pide `?fresco=1` y repinta conservando búsqueda y secciones plegadas.
+  viene del servidor (`servidor: true`), **no la enseña**: sigue en «Descargando las últimas noticias…», pide
+  `?fresco=1` y pinta esa (decisión de Vic: que la página nunca cambie sola delante de él). Si falla, enseña la vieja.
   Botón «Actualizar» sin vaciar la página; avisos abajo al centro («Ya tienes las noticias de hace X min»).
+- Iconos: `static/favicon.ico`, `favicon-32.png` y `apple-touch-icon.png` (180×180, fondo rojo `#c8001e`, «EC» en
+  blanco con Georgia Bold), enlazados en `index.html` con `apple-mobile-web-app-title` «El Correo». También se
+  sirven en `/favicon.ico` y `/apple-touch-icon.png`.
 - No hace falta `vercel.json`: Vercel detecta `app.py` con `app` y Flask en `requirements.txt`.
 
 ## 5. Datos útiles
