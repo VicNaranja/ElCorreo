@@ -415,6 +415,10 @@ a.header-logo { text-decoration: none; }
 .lector-error { color: #c00; font-family: sans-serif; }
 
 /* ── Responsive ───────────────────────────────────────────── */
+/* Ordenador: la noticia aprovecha algo más el ancho de la pantalla */
+@media (min-width: 1024px) {
+  .lector { max-width: 860px; }
+}
 @media (max-width: 600px) {
   .header-inner { flex-wrap: nowrap; height: auto; padding: 8px 10px; gap: 8px; }
   .logo-ec { font-size: 1.4rem; }

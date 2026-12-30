@@ -141,9 +141,13 @@ IMG_HEADERS = {
 # Cabeceras de caché
 # · CDN de Vercel: sirve al momento la última copia (5 min) y la renueva en segundo
 #   plano; si elcorreo.com falla, sigue sirviendo la anterior hasta 1 día.
-#   El navegador no guarda nada (max-age=0). Fuera de Vercel no molesta.
+#   El navegador no guarda nada (max-age=0).
 CACHE_CDN = 'public, max-age=0, s-maxage=300, stale-while-revalidate=86400, stale-if-error=86400'
 CACHE_PORTADA = 'public, max-age=0, s-maxage=86400, stale-while-revalidate=86400'
+if not EN_VERCEL:
+    # El motor web de macOS (y otros navegadores) también aplica stale-while-revalidate:
+    # tras actualizar la app enseñaría la página antigua la primera vez.
+    CACHE_CDN = CACHE_PORTADA = 'no-cache'
 CACHE_ESTATICO = 'public, max-age=31536000, s-maxage=31536000, immutable'  # llevan ?v=<huella>
 CACHE_IMG = 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400'
 
