@@ -159,13 +159,21 @@ function tiempoNoticia(art) {
   return isNaN(t) ? -Infinity : t;
 }
 
+// Horóscopos: El Correo publica uno por signo, todos seguidos. Van en
+// /sociedad/horoscopos/… y se titulan «Horóscopo de Aries hoy…»
+function esHoroscopo(art) {
+  return /\/horoscopos?\//i.test(art.url || '') || /^hor[oó]scopo/i.test(art.t || '');
+}
+
 // Portada: todas las noticias sin repetir, de la más reciente a la más antigua.
+// Los horóscopos no salen aquí, solo en su sección.
 // Una noticia que está en varias secciones sale una vez, con todas sus secciones.
 function construirPortada() {
   var porClave = {};
   var lista = [];
   SECCIONES.forEach(function(sec) {
     (sec.arts || []).forEach(function(art) {
+      if (esHoroscopo(art)) return;
       var clave = art.url || art.t;
       var ya = porClave[clave];
       if (ya) {

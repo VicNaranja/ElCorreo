@@ -31,7 +31,7 @@ sección y con un enlace a la noticia original. Funciona como **app de escritori
 | | |
 |---|---|
 | 🗂️ **13 secciones** | Bizkaia, Política, Mundo, Economía, Deportes, Athletic, Sociedad, Salud, Tecnología, Cultura, Vivir, Gente & Estilo y XL Semanal |
-| 🆕 **Portada** | Todas las noticias juntas, sin repetidas, de la más reciente a la más antigua, con su sección y la hora de publicación |
+| 🆕 **Portada** | Todas las noticias juntas, sin repetidas, de la más reciente a la más antigua, con su sección y la hora de publicación. Los horóscopos no salen aquí, solo en su sección |
 | 🧭 **Filtro por sección** | Los botones de arriba muestran solo las noticias de una sección (también ordenadas por fecha); la elegida se guarda en la URL (`#mundo`) |
 | 📖 **Vista de lectura** | Al pulsar una noticia se abre dentro de la web con titular, fotos y el texto que El Correo muestra sin suscripción, y un enlace al original al final |
 | 🔍 **Búsqueda instantánea** | Filtra por titular o entradilla mientras escribes, dentro de la vista elegida (en la Portada, en todas) |
