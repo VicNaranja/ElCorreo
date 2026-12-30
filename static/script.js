@@ -99,7 +99,7 @@ function cargarNoticias() {
 }
 
 // Botón «Actualizar»: pide noticias frescas sin vaciar la página y repinta si son más nuevas.
-// manual=true: avisa también si no hay nada nuevo.
+// manual=true: sube a la primera noticia y avisa también si no hay nada nuevo.
 function refrescar(manual) {
   var btn = document.getElementById('btn-actualizar');
   var pie = document.getElementById('pie-fecha');
@@ -117,6 +117,8 @@ function refrescar(manual) {
       } else if (manual) {
         mostrarAviso('Ya tienes las noticias de ' + textoHace(minutosDesde(GENERADO)));
       }
+      // Salto directo: el desplazamiento suave del CSS se corta al repintar
+      if (manual) window.scrollTo({ top: 0, behavior: 'instant' });
       actualizarPie();
     })
     .catch(function(err) {
